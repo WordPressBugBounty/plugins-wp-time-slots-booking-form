@@ -1808,14 +1808,30 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
 
     function check_current_user_access($calid = '')
-    {        
+    {
+        if ( current_user_can('manage_options') ) {
+            return true;
+        }
+
+        $calid = intval($calid);
+        if ($calid <= 0) {
+            return false;
+        }
+
         $current_user = wp_get_current_user();
-        $current_user_access = current_user_can('manage_options');
+        if ( empty($current_user->ID) ) {
+            return false;
+        }
+
         $saved_id = $this->item;
-        $this->setId($calid);        
-        $result = ($current_user_access || (intval($current_user->ID) && @in_array($current_user->ID, unserialize($this->get_option("cp_user_access","")))));
+        $this->setId($calid);
+        $raw_access = $this->get_option("cp_user_access", "");
+        $allowed_users = (is_string($raw_access) && $raw_access !== '')
+            ? @unserialize($raw_access, array('allowed_classes' => false))
+            : array();
         $this->setId($saved_id);
-        return $result;
+
+        return is_array($allowed_users) && in_array(intval($current_user->ID), array_map('intval', $allowed_users), true);
     }
     
 
@@ -1918,9 +1934,16 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         }
         
 
-        if ( $this->get_param($this->prefix.'_post_options') && is_admin() && $this->check_current_user_access(intval($this->get_param("cal"))))
+        if ( 'POST' === $_SERVER['REQUEST_METHOD'] && $this->get_param($this->prefix.'_post_options') && is_admin() )
         {
-            $this->save_options();
+            $cal_id  = intval($this->get_param("cal"));
+            $post_id = isset($_POST[$this->prefix.'_id']) ? intval($_POST[$this->prefix.'_id']) : $cal_id;
+
+            if ($cal_id <= 0 || $cal_id !== $post_id || !$this->check_current_user_access($cal_id)) {
+                wp_die( esc_html__( 'Direct access not allowed.', 'wp-time-slots-booking-form' ), 403 );
+            }
+
+            $this->save_options($cal_id);
             return;
         }
 
@@ -2740,12 +2763,19 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
 
 
-    function save_options()
+    function save_options($authorized_id = 0)
     {
         global $wpdb;
-        $this->item = intval($_POST[$this->prefix."_id"]);
 
-        $this->verify_nonce ($_POST["anonce"], 'cptslotsb_actions_admin');
+        $authorized_id = intval($authorized_id);
+        if ($authorized_id <= 0 || !$this->check_current_user_access($authorized_id)) {
+            wp_die( esc_html__( 'Direct access not allowed.', 'wp-time-slots-booking-form' ), 403 );
+        }
+
+        $this->item = $authorized_id;
+
+        $nonce = isset($_POST["anonce"]) ? sanitize_text_field(wp_unslash($_POST["anonce"])) : '';
+        $this->verify_nonce ($nonce, 'cptslotsb_actions_admin_' . $authorized_id);
 
         $this->add_field_verify($wpdb->prefix.$this->table_items, 'calendar_language');
         $this->add_field_verify($wpdb->prefix.$this->table_items, 'date_format');
@@ -2755,7 +2785,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         $this->add_field_verify($wpdb->prefix.$this->table_items, 'cp_user_access_settings');
 
         $my_POST = $_POST;
-        if ((substr_count($_POST['form_structure_control'],"\\") > 1) || substr_count($_POST['form_structure_control'],"\\\"title\\\":"))
+        if (isset($_POST['form_structure_control']) && ((substr_count($_POST['form_structure_control'],"\\") > 1) || substr_count($_POST['form_structure_control'],"\\\"title\\\":")))
             $my_POST = stripslashes_deep($my_POST);
 
         $data = array(
@@ -2800,8 +2830,6 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
                       'vs_text_previousbtn' => sanitize_text_field($my_POST['vs_text_previousbtn']),
                       'vs_text_nextbtn' => sanitize_text_field($my_POST['vs_text_nextbtn']),
 
-                      'cp_user_access' => serialize( (!empty($my_POST["cp_user_access"]) ? $this->clean_sanitize($my_POST["cp_user_access"]) : array() ) ),
-                      'cp_user_access_settings' => sanitize_text_field($my_POST["cp_user_access_settings"]),
                       'rep_enable' => sanitize_text_field($my_POST['rep_enable']),
                       'rep_days' => sanitize_text_field($my_POST['rep_days']),
                       'rep_hour' => sanitize_text_field($my_POST['rep_hour']),
@@ -2823,7 +2851,17 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
                       'cv_border' => str_replace('#','',sanitize_text_field($my_POST['cv_border'])),
                       'cv_text_enter_valid_captcha' => sanitize_text_field($my_POST['cv_text_enter_valid_captcha'])
     	);
-        $wpdb->update ( $wpdb->prefix.$this->table_items, $data, array( 'id' => $this->item ));
+        if ( current_user_can('manage_options') ) {
+            $raw_access = (!empty($my_POST["cp_user_access"]) && is_array($my_POST["cp_user_access"]))
+                ? array_map('intval', $my_POST["cp_user_access"])
+                : array();
+            $data['cp_user_access'] = serialize($raw_access);
+            $data['cp_user_access_settings'] = isset($my_POST["cp_user_access_settings"])
+                ? sanitize_text_field($my_POST["cp_user_access_settings"])
+                : '';
+        }
+
+        $wpdb->update ( $wpdb->prefix.$this->table_items, $data, array( 'id' => $this->item ), null, array( '%d' ) );
 
         if (isset($my_POST["savepublish"]))
         {

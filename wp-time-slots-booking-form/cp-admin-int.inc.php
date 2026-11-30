@@ -8,16 +8,24 @@ $current_user = wp_get_current_user();
 $current_user_access = current_user_can('edit_pages');
 $current_user_can_admin = current_user_can('manage_options');
 
-if ( !is_admin() || (!$current_user_access && !@in_array($current_user->ID, unserialize($this->get_option("cp_user_access","")))))
+$this->item = isset($_GET["cal"]) ? intval($_GET["cal"]) : 0;
+
+$this->option_buffered_item = false;
+$this->option_buffered_id = -1;
+
+$raw_access = $this->get_option("cp_user_access", "");
+$allowed_users = (is_string($raw_access) && $raw_access !== '')
+    ? @unserialize($raw_access, array('allowed_classes' => false))
+    : array();
+if (!is_array($allowed_users)) {
+    $allowed_users = array();
+}
+
+if ( !is_admin() || $this->item <= 0 || (!$current_user_access && !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true)) )
 {
     echo 'Direct access not allowed.';
     exit;
 }
-
-$this->item = intval($_GET["cal"]);
-    
-$this->option_buffered_item = false;
-$this->option_buffered_id = -1;
 
 if (!defined('CP_TSLOTSBOOK_DEFAULT_fp_from_email'))
     define('CP_TSLOTSBOOK_DEFAULT_fp_from_email', get_the_author_meta('user_email', get_current_user_id()) );
@@ -25,7 +33,7 @@ if (!defined('CP_TSLOTSBOOK_DEFAULT_fp_destination_emails'))
     define('CP_TSLOTSBOOK_DEFAULT_fp_destination_emails', CP_TSLOTSBOOK_DEFAULT_fp_from_email);
 
 $settings_saved     = ( 'POST' == $_SERVER['REQUEST_METHOD'] && isset( $_POST[$this->prefix.'_post_options'] ) );
-$nonce              = wp_create_nonce( 'cptslotsb_actions_admin' );
+$nonce              = wp_create_nonce( 'cptslotsb_actions_admin_' . intval($this->item) );
 $form_name          = $this->get_option('form_name', 'Calendar');
 $shortcode_str      = '[' . $this->shorttag . ' id="' . intval($this->item) . '"]';
 $has_payment_addon  = method_exists($this, 'has_active_payment_addon') ? $this->has_active_payment_addon() : false;
@@ -639,13 +647,15 @@ $privacy_policy_url = function_exists('get_privacy_policy_url') ? get_privacy_po
                         </div>
                         <?php endif; ?>
 
-                        <?php
-                        $users = $wpdb->get_results( "SELECT user_login,ID FROM ".$wpdb->users." ORDER BY ID DESC LIMIT 0,500" );
-                        $options = unserialize($this->get_option('cp_user_access', array()));
-                        if (!is_array($options)) $options = array();
-                        $has_assigned_users = (count($options) > 0);
+                        <?php if ( $current_user_can_admin ) :
+                            $users = $wpdb->get_results( "SELECT user_login,ID FROM ".$wpdb->users." ORDER BY ID DESC LIMIT 0,500" );
+                            $raw_access_opt = $this->get_option('cp_user_access', '');
+                            $options = (is_string($raw_access_opt) && $raw_access_opt !== '')
+                                ? @unserialize($raw_access_opt, array('allowed_classes' => false))
+                                : array();
+                            $options = is_array($options) ? array_map('intval', $options) : array();
+                            $has_assigned_users = (count($options) > 0);
                         ?>
-                        <div <?php if (!$current_user_can_admin) echo 'style="display:none"'; ?>>
                             <div class="wpts-collapsible-box<?php echo $has_assigned_users ? '' : ' wpts-collapsed'; ?>" style="margin-top:16px;">
                                 <div class="wpts-collapsible-header" role="button" tabindex="0" aria-expanded="<?php echo $has_assigned_users ? 'true' : 'false'; ?>">
                                     <span>👥 <?php esc_html_e('Users with Access to the Messages List', 'wp-time-slots-booking-form'); ?>
@@ -659,7 +669,7 @@ $privacy_policy_url = function_exists('get_privacy_policy_url') ? get_privacy_po
                                             <label><?php esc_html_e('Select users with access (CTRL/CMD+click for multiple selection)','wp-time-slots-booking-form'); ?>:</label>
                                             <select name="cp_user_access[]" multiple="multiple" size="5">
                                                 <?php foreach ($users as $user) { ?>
-                                                    <option value="<?php echo esc_attr($user->ID); ?>"<?php if ( in_array ($user->ID, $options) ) echo ' selected'; ?>><?php echo esc_html($user->user_login); ?></option>
+                                                    <option value="<?php echo esc_attr($user->ID); ?>"<?php if ( in_array(intval($user->ID), $options, true) ) echo ' selected'; ?>><?php echo esc_html($user->user_login); ?></option>
                                                 <?php } ?>
                                             </select>
                                         </div>
@@ -674,7 +684,7 @@ $privacy_policy_url = function_exists('get_privacy_policy_url') ? get_privacy_po
                                     </div>
                                 </div>
                             </div>
-                        </div>
+                        <?php endif; ?>
 
                         <div class="wpts-step-nav">
                             <button type="button" class="wpts-btn wpts-btn-secondary" onclick="ahbGoToStep(1);">

@@ -4,7 +4,7 @@ Donate link: https://wptimeslot.dwbooster.com/download
 Tags: booking, booking calendar, appointment booking, time slots, reservation
 Requires at least: 3.0.5
 Tested up to: 7.1
-Stable tag: 1.2.63
+Stable tag: 1.2.64
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -1025,7 +1025,10 @@ You can also use this area to change the JavaScript loading method if a third-pa
 = 1.2.63 =
 * Added a 4-step Quick Start Wizard, streamlined form builder & schedule controls, modernized public CAPTCHA styling, and consolidated admin CSS.
 
+= 1.2.64 =
+* Improved access validation when saving calendar settings. Thanks to Mike Reavey for reporting.
+
 == Upgrade Notice ==
 
-= 1.2.63 =
-* Added a 4-step Quick Start Wizard, streamlined form builder & schedule controls, modernized public CAPTCHA styling, and consolidated admin CSS.
+= 1.2.64 =
+* Improved access validation when saving calendar settings. Thanks to Mike Reavey for reporting.
