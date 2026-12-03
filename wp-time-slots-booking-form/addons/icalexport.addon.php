@@ -37,7 +37,7 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
 				$anonce = sanitize_text_field( wp_unslash( $_POST['anonce'] ) );
 				if (
 					wp_verify_nonce( $anonce, 'cptslotsb_actions_admin' ) ||
-					wp_verify_nonce( $anonce, 'cptslotsb_actions_admin_form_' . intval( $form_id ) )
+					wp_verify_nonce( $anonce, 'cptslotsb_actions_admin_' . intval( $form_id ) )
 				) {
 					$wpdb->delete( $wpdb->prefix.$this->form_table, array( 'formid' => $form_id ), array( '%d' ) );
 					$wpdb->insert(
