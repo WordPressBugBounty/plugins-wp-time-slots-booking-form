@@ -44,6 +44,10 @@ if (isset($_POST["gotab"]))
         else
             $message = __('GDPR & Privacy settings updated.', 'wp-time-slots-booking-form');
     }
+    else if ($gotab == 'mcparea')
+    {
+        $message = __('AI Agents & MCP settings updated.', 'wp-time-slots-booking-form');
+    }
 } 
 else if (isset($_GET["gotab"]))
 {
@@ -131,6 +135,76 @@ else if (isset($_GET["gotab"]))
         overflow-x: auto;
         flex: 1;
         white-space: pre;
+    }
+    .wpts-mcp-status-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+    .wpts-mcp-stat-tile {
+        padding: 14px 16px;
+        background: var(--wpts-bg);
+        border: 1px solid var(--wpts-border);
+        border-radius: var(--wpts-radius-sm);
+    }
+    .wpts-mcp-stat-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--wpts-text-muted);
+        margin-bottom: 6px;
+    }
+    .wpts-mcp-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+    .wpts-mcp-pill.is-ok {
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+    }
+    .wpts-mcp-pill.is-warn {
+        background: #fffbeb;
+        color: #92400e;
+        border: 1px solid #fde68a;
+    }
+    .wpts-mcp-pill.is-muted {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+    }
+    .wpts-mcp-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    .wpts-mcp-table th,
+    .wpts-mcp-table td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--wpts-border);
+        vertical-align: top;
+    }
+    .wpts-mcp-table th {
+        background: var(--wpts-bg);
+        color: var(--wpts-text-muted);
+        font-size: 11.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .wpts-mcp-table code {
+        font-size: 12px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--wpts-bg);
     }
 </style>
 
@@ -227,6 +301,9 @@ function wptsCopyCssSnippet(btn, elementId) {
         </a>
         <a href="javascript:void(0);" class="nav-tab<?php if ($gotab == 'gdprarea') echo ' nav-tab-active'; ?>" data-tab="5">
             🔒 <?php esc_html_e('GDPR & Privacy', 'wp-time-slots-booking-form'); ?>
+        </a>
+        <a href="javascript:void(0);" class="nav-tab<?php if ($gotab == 'mcparea') echo ' nav-tab-active'; ?>" data-tab="6">
+            🤖 <?php esc_html_e('AI Agents & MCP', 'wp-time-slots-booking-form'); ?>
         </a>
         <a href="javascript:void(0);" class="nav-tab<?php if ($gotab == 'css') echo ' nav-tab-active'; ?>" data-tab="3">
             🎨 <?php esc_html_e('Edit Styles (CSS)', 'wp-time-slots-booking-form'); ?>
@@ -690,6 +767,331 @@ function wptsCopyCssSnippet(btn, elementId) {
                     <input name="wpts_gdpr_action" type="hidden" value="purge_legacy_ical" />
                     <button type="submit" class="wpts-btn wpts-btn-secondary">📅 <?php esc_html_e('Purge Legacy Public iCal Files', 'wp-time-slots-booking-form'); ?></button>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         TAB 6: AI AGENTS & WORDPRESS ABILITIES API (MCP)
+         ========================================== -->
+    <div class="ahb-tab<?php if ($gotab == 'mcparea') echo ' tab-active'; ?>" data-tab="6">
+        <?php
+        $can_manage_mcp       = current_user_can('manage_options');
+        $abilities_api_active = function_exists('wp_register_ability');
+        $mcp_adapter_active   = (
+            class_exists('WP\\MCP\\Core\\McpAdapter')
+            || class_exists('WP\\MCP\\Plugin')
+            || defined('WP_MCP_DIR')
+            || defined('MCP_ADAPTER_VERSION')
+            || has_action('mcp_adapter_init')
+        );
+
+        $mcp_enabled      = (get_option('cptslotsb_mcp_enabled', '0') === '1');
+        $mcp_allow_writes = $mcp_enabled && (get_option('cptslotsb_mcp_allow_writes', '0') === '1');
+        $mcp_redact_raw   = get_option('cptslotsb_mcp_redact_pii', '');
+        if ($mcp_redact_raw !== '') {
+            $mcp_redact_pii = ($mcp_redact_raw === '1');
+        } elseif (class_exists('CP_TimeSlotsBooking_GDPR') && method_exists('CP_TimeSlotsBooking_GDPR', 'get_setting')) {
+            $mcp_redact_pii = (CP_TimeSlotsBooking_GDPR::get_setting('ai_gdpr_mode', 'redact') !== 'allow');
+        } else {
+            $mcp_redact_pii = true;
+        }
+
+        $registered_wpts_abilities = 0;
+        if ($abilities_api_active && function_exists('wp_get_abilities')) {
+            $all_abilities = wp_get_abilities();
+            if (is_array($all_abilities)) {
+                foreach (array_keys($all_abilities) as $ab_slug) {
+                    if (strpos((string) $ab_slug, 'wp-time-slots/') === 0) {
+                        $registered_wpts_abilities++;
+                    }
+                }
+            }
+        }
+        ?>
+
+        <div class="wpts-card">
+            <div class="wpts-card-header">
+                <div>
+                    <h3 class="wpts-card-title">🤖 <?php esc_html_e('AI Agents, WordPress Abilities API & MCP Adapter', 'wp-time-slots-booking-form'); ?></h3>
+                    <p class="wpts-card-desc"><?php esc_html_e('Control whether authorized AI clients (via the official WordPress MCP Adapter or Abilities REST API) can query calendars, slot availability, bookings, and statistics — or perform safe write actions.', 'wp-time-slots-booking-form'); ?></p>
+                </div>
+            </div>
+
+            <div class="wpts-card-body">
+                <!-- Environment & Exposure Status Tiles -->
+                <div class="wpts-mcp-status-grid">
+                    <div class="wpts-mcp-stat-tile">
+                        <div class="wpts-mcp-stat-label"><?php esc_html_e('WordPress Abilities API', 'wp-time-slots-booking-form'); ?></div>
+                        <?php if ($abilities_api_active) : ?>
+                            <span class="wpts-mcp-pill is-ok">✅ <?php esc_html_e('Active', 'wp-time-slots-booking-form'); ?></span>
+                            <div class="wpts-help" style="margin-top:6px;">
+                                <?php
+                                echo esc_html(
+                                    sprintf(
+                                        /* translators: %d: number of registered plugin abilities */
+                                        __('%d plugin abilities registered.', 'wp-time-slots-booking-form'),
+                                        $registered_wpts_abilities
+                                    )
+                                );
+                                ?>
+                            </div>
+                        <?php else : ?>
+                            <span class="wpts-mcp-pill is-warn">⚠️ <?php esc_html_e('Not Detected', 'wp-time-slots-booking-form'); ?></span>
+                            <div class="wpts-help" style="margin-top:6px;"><?php esc_html_e('Requires WordPress 6.9+ or the Abilities API feature plugin.', 'wp-time-slots-booking-form'); ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="wpts-mcp-stat-tile">
+                        <div class="wpts-mcp-stat-label"><?php esc_html_e('Official MCP Adapter', 'wp-time-slots-booking-form'); ?></div>
+                        <?php if ($mcp_adapter_active) : ?>
+                            <span class="wpts-mcp-pill is-ok">✅ <?php esc_html_e('Detected', 'wp-time-slots-booking-form'); ?></span>
+                            <div class="wpts-help" style="margin-top:6px;"><?php esc_html_e('Enabled abilities are discoverable by MCP clients.', 'wp-time-slots-booking-form'); ?></div>
+                        <?php else : ?>
+                            <span class="wpts-mcp-pill is-muted">ℹ️ <?php esc_html_e('Optional Plugin Not Active', 'wp-time-slots-booking-form'); ?></span>
+                            <div class="wpts-help" style="margin-top:6px;"><?php esc_html_e('Install the official WordPress MCP Adapter plugin to expose tools to Claude, Cursor, or ChatGPT.', 'wp-time-slots-booking-form'); ?></div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="wpts-mcp-stat-tile">
+                        <div class="wpts-mcp-stat-label"><?php esc_html_e('Current Exposure & Privacy', 'wp-time-slots-booking-form'); ?></div>
+                        <?php if ($mcp_enabled && $mcp_allow_writes) : ?>
+                            <span class="wpts-mcp-pill is-warn">✍️ <?php esc_html_e('Read & Write Enabled', 'wp-time-slots-booking-form'); ?></span>
+                        <?php elseif ($mcp_enabled) : ?>
+                            <span class="wpts-mcp-pill is-ok">🔓 <?php esc_html_e('Read-Only Enabled', 'wp-time-slots-booking-form'); ?></span>
+                        <?php else : ?>
+                            <span class="wpts-mcp-pill is-muted">🔒 <?php esc_html_e('Disabled (Internal Only)', 'wp-time-slots-booking-form'); ?></span>
+                        <?php endif; ?>
+                        <div class="wpts-help" style="margin-top:6px;">
+                            <?php
+                            echo $mcp_redact_pii
+                                ? esc_html__('Customer PII redaction: ON', 'wp-time-slots-booking-form')
+                                : esc_html__('Customer PII redaction: OFF (full booking data)', 'wp-time-slots-booking-form');
+                            ?>
+                        </div>
+                    </div>
+                </div>
+
+                <?php if (!$can_manage_mcp) : ?>
+                <div class="wpts-alert wpts-alert-warning" style="margin-bottom:18px;">
+                    <span>⚠️</span>
+                    <div>
+                        <strong><?php esc_html_e('Administrator Permission Required:', 'wp-time-slots-booking-form'); ?></strong>
+                        <?php esc_html_e('Only site administrators (manage_options) can change AI Agents & MCP exposure or PII redaction settings.', 'wp-time-slots-booking-form'); ?>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <form method="post" action="" name="cpformconf_mcp">
+                    <input name="nonce" type="hidden" value="<?php echo esc_attr($nonce); ?>" />
+                    <input name="<?php echo esc_attr($cpid); ?>_post_edition" type="hidden" value="1" />
+                    <input name="gotab" type="hidden" value="mcparea" />
+
+                    <div class="wpts-section-divider">
+                        <h4><?php esc_html_e('MCP & REST Exposure Controls', 'wp-time-slots-booking-form'); ?></h4>
+                    </div>
+
+                    <div class="wpts-field" style="margin-bottom:18px;">
+                        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-weight:600;">
+                            <input type="checkbox" id="wpts_mcp_enabled" name="wpts_mcp_enabled" value="1" style="margin-top:3px;" <?php checked($mcp_enabled); ?> <?php disabled(!$can_manage_mcp); ?> />
+                            <span>
+                                <?php esc_html_e('Enable Read-Only Abilities for MCP & REST API (Phase 1)', 'wp-time-slots-booking-form'); ?>
+                                <span class="wpts-help" style="display:block;font-weight:400;margin-top:4px;">
+                                    <?php esc_html_e('Marks the plugin\'s 7 read-only abilities as public to the official WordPress MCP Adapter (mcp.public) and Abilities REST API (show_in_rest). Every call requires an authenticated WordPress user and strictly enforces administrator or per-calendar permissions.', 'wp-time-slots-booking-form'); ?>
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="wpts-field" style="margin-bottom:18px;padding-left:24px;border-left:3px solid var(--wpts-border);">
+                        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-weight:600;">
+                            <input type="checkbox" id="wpts_mcp_allow_writes" name="wpts_mcp_allow_writes" value="1" style="margin-top:3px;" <?php checked($mcp_allow_writes); ?> <?php disabled(!$can_manage_mcp || !$mcp_enabled); ?> />
+                            <span>
+                                <?php esc_html_e('Allow Write Abilities for MCP & REST API (Phase 2)', 'wp-time-slots-booking-form'); ?>
+                                <span class="wpts-help" style="display:block;font-weight:400;margin-top:4px;">
+                                    <?php esc_html_e('Exposes 5 safe write abilities: creating calendars (admin only), creating validated bookings, blocking time slots, updating booking statuses, and updating payment flags. Hard deletion and email replies remain excluded.', 'wp-time-slots-booking-form'); ?>
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="wpts-field" style="margin-bottom:18px;">
+                        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-weight:600;">
+                            <input type="checkbox" name="wpts_mcp_redact_pii" value="1" style="margin-top:3px;" <?php checked($mcp_redact_pii); ?> <?php disabled(!$can_manage_mcp); ?> />
+                            <span>
+                                <?php esc_html_e('Redact Customer PII in Ability Responses (Recommended)', 'wp-time-slots-booking-form'); ?>
+                                <span class="wpts-help" style="display:block;font-weight:400;margin-top:4px;">
+                                    <?php esc_html_e('Automatically scrubs customer email addresses, phone numbers, and IP addresses from booking responses before data reaches external AI models. Uncheck only if you explicitly want authorized AI agents to read full customer contact details.', 'wp-time-slots-booking-form'); ?>
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <?php if ($mcp_allow_writes) : ?>
+                    <div class="wpts-alert wpts-alert-warning" style="margin-bottom:18px;">
+                        <span>⚠️</span>
+                        <div>
+                            <strong><?php esc_html_e('Write Access Enabled:', 'wp-time-slots-booking-form'); ?></strong>
+                            <?php esc_html_e('Authenticated AI clients can create calendars (for administrators), create bookings, block time slots, and change booking/payment statuses on calendars they have permission to manage.', 'wp-time-slots-booking-form'); ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+
+                    <?php if ($mcp_enabled && !$mcp_redact_pii) : ?>
+                    <div class="wpts-alert wpts-alert-warning" style="margin-bottom:18px;">
+                        <span>⚠️</span>
+                        <div>
+                            <strong><?php esc_html_e('Privacy Notice:', 'wp-time-slots-booking-form'); ?></strong>
+                            <?php esc_html_e('PII redaction is currently disabled while MCP exposure is active. Authenticated AI clients calling list-bookings or get-booking will receive unredacted customer emails and booking text.', 'wp-time-slots-booking-form'); ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="wpts-alert wpts-alert-info" style="margin-bottom:0;">
+                        <span>🛡️</span>
+                        <div>
+                            <strong><?php esc_html_e('Built-In Safeguards:', 'wp-time-slots-booking-form'); ?></strong>
+                            <?php esc_html_e('Destructive hard-deletes are never exposed via MCP. Programmatic bookings run full server-side capacity validation and suppress notification emails by default unless explicitly requested.', 'wp-time-slots-booking-form'); ?>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--wpts-border);display:flex;justify-content:flex-end;">
+                        <button type="submit" class="wpts-btn wpts-btn-primary" <?php disabled(!$can_manage_mcp); ?>>
+                            💾 <?php esc_html_e('Save AI & MCP Settings', 'wp-time-slots-booking-form'); ?>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+        (function(){
+            var masterCb = document.getElementById('wpts_mcp_enabled');
+            var writeCb  = document.getElementById('wpts_mcp_allow_writes');
+            if (masterCb && writeCb) {
+                masterCb.addEventListener('change', function() {
+                    if (!masterCb.checked) {
+                        writeCb.checked  = false;
+                        writeCb.disabled = true;
+                    } else {
+                        writeCb.disabled = false;
+                    }
+                });
+            }
+        })();
+        </script>
+
+        <!-- Registered Abilities Reference & CLI Testing Card -->
+        <div class="wpts-card">
+            <div class="wpts-card-header">
+                <div>
+                    <h3 class="wpts-card-title">📋 <?php esc_html_e('Registered Abilities (Phase 1 Read-Only & Phase 2 Write)', 'wp-time-slots-booking-form'); ?></h3>
+                    <p class="wpts-card-desc"><?php esc_html_e('Namespace: wp-time-slots/* — Category: wp-time-slots-booking', 'wp-time-slots-booking-form'); ?></p>
+                </div>
+            </div>
+            <div class="wpts-card-body">
+                <div style="overflow-x:auto;margin-bottom:20px;">
+                    <table class="wpts-mcp-table">
+                        <thead>
+                            <tr>
+                                <th><?php esc_html_e('Ability Slug', 'wp-time-slots-booking-form'); ?></th>
+                                <th><?php esc_html_e('Mode', 'wp-time-slots-booking-form'); ?></th>
+                                <th><?php esc_html_e('Permission Scope', 'wp-time-slots-booking-form'); ?></th>
+                                <th><?php esc_html_e('Description', 'wp-time-slots-booking-form'); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><code>wp-time-slots/list-calendars</code></td>
+                                <td><span class="wpts-mcp-pill is-ok"><?php esc_html_e('Read-Only', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Accessible calendars', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Lists calendars with shortcodes, working days, capacity, pricing mode, and total bookings.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/get-calendar-config</code></td>
+                                <td><span class="wpts-mcp-pill is-ok"><?php esc_html_e('Read-Only', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Per-calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Returns structured weekly schedules, special/blackout dates, bounds, pricing tiers, and fields.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/get-available-slots</code></td>
+                                <td><span class="wpts-mcp-pill is-ok"><?php esc_html_e('Read-Only', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Per-calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Computes real-time open slots, remaining capacity, occupancy, and pricing (up to 62 days).', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/find-next-available-dates</code></td>
+                                <td><span class="wpts-mcp-pill is-ok"><?php esc_html_e('Read-Only', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Per-calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Scans forward up to 365 days to return the next N dates with open capacity.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/list-bookings</code></td>
+                                <td><span class="wpts-mcp-pill is-ok"><?php esc_html_e('Read-Only', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Accessible calendars', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Paginated booking search by date, status, payment, and keyword (honors PII redaction).', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/get-booking</code></td>
+                                <td><span class="wpts-mcp-pill is-ok"><?php esc_html_e('Read-Only', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Booking calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Returns complete details for a single booking ID, including parsed email reply history.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/get-booking-stats</code></td>
+                                <td><span class="wpts-mcp-pill is-ok"><?php esc_html_e('Read-Only', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Accessible calendars', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Aggregates booking counts, cancellations, revenue, occupancy %, and day/week/month trends.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/create-calendar</code></td>
+                                <td><span class="wpts-mcp-pill is-warn"><?php esc_html_e('Write', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Administrators (manage_options)', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Creates a new calendar from schedule rules (working days, hours, duration, capacity, pricing).', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/create-booking</code></td>
+                                <td><span class="wpts-mcp-pill is-warn"><?php esc_html_e('Write', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Per-calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Creates a validated booking with optional status, payment flag, and opt-in email notifications.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/block-time-slots</code></td>
+                                <td><span class="wpts-mcp-pill is-warn"><?php esc_html_e('Write', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Per-calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Blocks specific slots or entire dates via BLOCKED@BY.ADMIN (idempotent; skips already-full slots).', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/update-booking-status</code></td>
+                                <td><span class="wpts-mcp-pill is-warn"><?php esc_html_e('Write', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Booking calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Updates booking status (Approved, Pending, Cancelled, Rejected) and fires status hooks.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><code>wp-time-slots/update-payment-status</code></td>
+                                <td><span class="wpts-mcp-pill is-warn"><?php esc_html_e('Write', 'wp-time-slots-booking-form'); ?></span></td>
+                                <td><?php esc_html_e('Booking calendar access', 'wp-time-slots-booking-form'); ?></td>
+                                <td><?php esc_html_e('Marks a booking as paid or unpaid with an optional payment method or audit note.', 'wp-time-slots-booking-form'); ?></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="wpts-snippet-card">
+                    <div class="wpts-snippet-header">
+                        <span><?php esc_html_e('Quick WP-CLI & MCP Adapter Verification Commands', 'wp-time-slots-booking-form'); ?></span>
+                        <button type="button" class="wpts-mini-btn" onclick="wptsCopyCssSnippet(this, 'wpts_mcp_cli_1')"><?php esc_html_e('Copy Commands', 'wp-time-slots-booking-form'); ?></button>
+                    </div>
+                    <pre class="wpts-snippet-code" id="wpts_mcp_cli_1"># List all registered plugin abilities (should show 12 total)
+wp eval 'print_r( array_values( array_filter( array_keys( wp_get_abilities() ), function( $k ) { return strpos( $k, "wp-time-slots/" ) === 0; } ) ) );'
+
+# Enable read + write MCP exposure via CLI (or use the checkboxes above)
+wp option update cptslotsb_mcp_enabled 1
+wp option update cptslotsb_mcp_allow_writes 1
+
+# Run official WordPress MCP Adapter over STDIO for an admin user
+wp mcp-adapter serve --server=mcp-adapter-default-server --user=1</pre>
+                </div>
             </div>
         </div>
     </div>

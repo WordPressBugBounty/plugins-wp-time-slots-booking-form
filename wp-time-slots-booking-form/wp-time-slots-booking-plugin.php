@@ -3,7 +3,7 @@
 Plugin Name: WP Time Slots Booking Form
 Plugin URI: https://wptimeslot.dwbooster.com/
 Description: Time Slots / Appointment Booking Plugin for WordPress
-Version: 1.2.65
+Version: 1.2.66
 Author: CodePeople
 Author URI: https://wptimeslot.dwbooster.com/
 License: GPLv2
@@ -12,7 +12,7 @@ Text Domain: wp-time-slots-booking-form
 
 if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
-if ( ! defined( 'CP_TSLOTSBOOK_VERSION' ) ) define( 'CP_TSLOTSBOOK_VERSION', '1.2.64' );
+if ( ! defined( 'CP_TSLOTSBOOK_VERSION' ) ) define( 'CP_TSLOTSBOOK_VERSION', '1.2.66' );
 
 define('CP_TSLOTSBOOK_DEFER_SCRIPTS_LOADING', (get_option('cp_tslotsb_LOAD_SCRIPTS',"1") == "1"?true:false));
 
@@ -113,6 +113,19 @@ include_once dirname( __FILE__ ) . '/classes/cp-gdpr.inc.php';
 $cp_tslotsb_plugin       = new CP_TimeSlotsBookingPlugin;
 $cp_tslotsb_gdpr         = new CP_TimeSlotsBooking_GDPR( $cp_tslotsb_plugin );
 $cp_tslotsb_plugin->gdpr = $cp_tslotsb_gdpr;
+
+include_once dirname( __FILE__ ) . '/classes/cp-availability.inc.php';
+include_once dirname( __FILE__ ) . '/classes/cp-abilities-service.inc.php';
+include_once dirname( __FILE__ ) . '/classes/cp-abilities.inc.php';
+
+$cp_tslotsb_availability = new CP_TimeSlotsBooking_Availability( $cp_tslotsb_plugin );
+$cp_tslotsb_ab_service   = new CP_TimeSlotsBooking_Abilities_Service( $cp_tslotsb_plugin, $cp_tslotsb_availability );
+$cp_tslotsb_abilities    = new CP_TimeSlotsBooking_Abilities( $cp_tslotsb_plugin, $cp_tslotsb_ab_service );
+
+$cp_tslotsb_plugin->availability = $cp_tslotsb_availability;
+$cp_tslotsb_plugin->abilities    = $cp_tslotsb_abilities;
+
+add_action( 'plugins_loaded', array( $cp_tslotsb_abilities, 'init' ), 20 );
 
 add_action( 'init', array( $cp_tslotsb_gdpr, 'init' ), 5 );
 register_deactivation_hook( __FILE__, array( 'CP_TimeSlotsBooking_GDPR', 'deactivate' ) );

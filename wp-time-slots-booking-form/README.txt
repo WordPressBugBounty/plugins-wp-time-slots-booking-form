@@ -4,11 +4,11 @@ Donate link: https://wptimeslot.dwbooster.com/download
 Tags: booking, booking calendar, appointment booking, time slots, reservation
 Requires at least: 3.0.5
 Tested up to: 7.1
-Stable tag: 1.2.65
+Stable tag: 1.2.66
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Booking calendar & appointment form for time slot reservations, featuring a Quick Start Wizard, GDPR privacy controls, and free AI replies.
+Booking calendar & appointment form for time slot reservations, with Quick Start Wizard, GDPR controls, free AI replies, and WP Abilities API / MCP.
 
 == Description ==
 
@@ -16,7 +16,16 @@ Booking calendar & appointment form for time slot reservations, featuring a Quic
 
 Upon booking completion, notification emails are automatically sent to the administrator, ensuring you stay informed of every **calendar booking**. Additionally, a customizable confirmation email can be dispatched to the customer, enhancing their overall booking experience.
 
-= 🚀 NEW: 2-Minute Quick Start Wizard =
+= 🤖 NEW: WordPress Abilities API & MCP Adapter Support =
+
+Connect your booking calendars directly to AI agents (Claude, Cursor, ChatGPT, and WordPress AI workflows) using the native **WordPress Abilities API** (WordPress 6.9+) and the official **WordPress MCP Adapter** plugin—configured under **General Settings → AI Agents & MCP**:
+
+* **7 Read-Only Abilities**: List accessible calendars, inspect calendar schedules and form fields, calculate real-time slot availability server-side, find the next open booking dates, search and paginate bookings, fetch full booking details, and retrieve booking statistics and occupancy reports.
+* **5 Opt-In Write Abilities**: Create ready-to-embed booking calendars, create bookings with full server-side capacity validation, block specific time slots or full dates, update booking statuses (`Approved`, `Pending`, `Cancelled`, `Rejected`), and update payment statuses.
+* **Privacy & Security by Default**: External MCP and REST exposure is disabled until an administrator explicitly opts in, with a separate two-step toggle for write abilities, per-calendar user access enforcement, and automatic PII redaction (emails, phone numbers, and IPs) enabled by default.
+* **Zero-Overhead Backward Compatibility**: Safely skips ability registration on WordPress versions earlier than 6.9 while keeping the server-side availability engine available everywhere.
+
+= 🚀 2-Minute Quick Start Wizard =
 
 Get a working booking calendar live in minutes with the built-in **Quick Start Wizard** (**WP Time Slots Booking Form → Guided Setup**):
 
@@ -72,7 +81,8 @@ In the **booking calendar**, you can easily set up:
 
 In addition to these **calendar booking** capabilities, the plugin includes:
 
-* **NEW! Quick Start Wizard**: Launch a complete booking form in 4 guided steps with presets, automatic schedule generation, email delivery check, and one-click publishing
+* **NEW! WordPress Abilities API & MCP Adapter Support**: 12 registered read and write abilities with a server-side availability calculator, opt-in MCP/REST controls, and automatic PII redaction
+* **Quick Start Wizard**: Launch a complete booking form in 4 guided steps with presets, automatic schedule generation, email delivery check, and one-click publishing
 * **GDPR & Privacy Controls**: IP anonymization, cookie-less CAPTCHA, automated data retention, one-click booking anonymization, AI PII redaction, and native WordPress data export/erasure support
 * **AI-Assisted Email Replies**: Draft and send personalized replies to customer bookings directly from the dashboard using free, keyless AI
 * **Visual Styles Editor**: Customize 10+ calendar templates with a sleek, modern aesthetic in just a few clicks
@@ -122,6 +132,10 @@ To install **WP Time Slots Booking Form**, follow these steps:
 
 
 == Frequently Asked Questions ==
+
+= Q: How do I connect my booking calendars to AI agents using the WordPress Abilities API and MCP Adapter? =
+
+A: On WordPress 6.9 or newer, install and activate the official **WordPress MCP Adapter** plugin, then go to **WP Time Slots Booking Form → General Settings → AI Agents & MCP**. Enable **Expose Read-Only Abilities to MCP & REST** to let authorized AI agents inspect calendars, check real-time slot availability, search bookings, and view stats. You can optionally enable **Allow Write Abilities** to let agents create calendars, create bookings, block time slots, and update booking or payment statuses. All abilities respect WordPress user capabilities and per-calendar access permissions, and customer PII (emails, phone numbers, and IPs) is redacted by default.
 
 = Q: Is there a fast way to set up my first booking calendar? =
 
@@ -246,8 +260,8 @@ You can also use this area to change the JavaScript loading method if a third-pa
 
 == Screenshots ==
 
-1. Booking form with quantity fields.
-2. Simple booking form.
+1. Classic booking form with quantity fields.
+2. Modern booking form.
 3. Schedule Calendar View.
 4. Calendar configuration.
 5. Usage / Stats area.
@@ -255,6 +269,10 @@ You can also use this area to change the JavaScript loading method if a third-pa
 7. Email reports.
 8. Managing forms.
 9. Publishing the form with the Gutenberg block editor.
+10. AI Agents, MCP Adapter
+11. GDPR & Privacy Controls
+12. AI Assisted Reply
+13. Quick Start Wizard
 
 == Changelog ==
 
@@ -1031,7 +1049,13 @@ You can also use this area to change the JavaScript loading method if a third-pa
 = 1.2.65 =
 * iCal add-on fix
 
+= 1.2.66 =
+* Added WordPress Abilities API (WP 6.9+) and official WordPress MCP Adapter support with 12 read and write abilities (calendars, availability, bookings, stats, booking creation, slot blocking, and status/payment updates).
+* Added a stateless server-side availability calculator matching all frontend slot, blackout, special date, min/max bound, and multi-quantity capacity rules.
+* Added the General Settings → AI Agents & MCP tab with opt-in read/write exposure toggles, live status diagnostics, and default PII redaction.
+* Hardened booking status update handling for safer programmatic access.
+
 == Upgrade Notice ==
 
-= 1.2.65 =
-* iCal add-on fix
+= 1.2.66 =
+* Adds WordPress Abilities API & MCP Adapter support (12 read/write abilities), a server-side availability calculator, and opt-in AI Agents & MCP settings.

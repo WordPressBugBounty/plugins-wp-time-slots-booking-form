@@ -14,6 +14,8 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
     private $include_user_data_csv = false;
     public $CP_CFPP_global_templates;
     public $gdpr = null;
+    public $availability = null;
+    public $abilities    = null;    
     public $last_purged_ical_count = null;
     private $old_css_placeholder = '/* Styles definition here */';
     private $postURL;
@@ -357,17 +359,31 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
     public function update_status($id, $status)
     {
         global $wpdb;
+        $id = intval($id);
+        if ($id <= 0) {
+            return false;
+        }
         $events = $wpdb->get_results( $wpdb->prepare('SELECT * FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE id=%d', $id) );
-        $posted_data = unserialize($events[0]->posted_data);
-        if (is_array($posted_data) && isset($posted_data["apps"]) && is_array($posted_data["apps"]))
+        if ( empty( $events ) ) {
+            return false;
+        }
+        $posted_data = @unserialize($events[0]->posted_data, array('allowed_classes' => false));
+        if (!is_array($posted_data)) {
+            $posted_data = array();
+        }
+        if (isset($posted_data["apps"]) && is_array($posted_data["apps"]))
             $countapps = count($posted_data["apps"]);
         else
             $countapps = 0;
         for($k=0; $k<$countapps; $k++)
              $posted_data["apps"][$k]["cancelled"] = $status;
         $posted_data = serialize($posted_data);
-        $wpdb->update ( $wpdb->prefix.$this->table_messages, array( 'posted_data' => $posted_data ), array( 'id' => $id ));
+        $updated = $wpdb->update ( $wpdb->prefix.$this->table_messages, array( 'posted_data' => $posted_data ), array( 'id' => $id ), array( '%s' ), array( '%d' ) );
+        if ( false === $updated ) {
+            return false;
+        }
         do_action( 'cptslotsb_update_status', $id, $status );
+        return true;
     }
 
 
@@ -2758,6 +2774,20 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             if ( $this->gdpr ) {
                 $this->gdpr->sync_cron_schedule();
             }
+        }
+        else if ( @$my_POST["gotab"] == 'mcparea' )
+        {
+            if ( ! current_user_can( 'manage_options' ) ) {
+                wp_die( esc_html__( 'You do not have permission to change AI & MCP settings.', 'wp-time-slots-booking-form' ), 403 );
+            }
+
+            $mcp_enabled      = ! empty( $my_POST['wpts_mcp_enabled'] ) ? '1' : '0';
+            $mcp_allow_writes = ( $mcp_enabled === '1' && ! empty( $my_POST['wpts_mcp_allow_writes'] ) ) ? '1' : '0';
+            $mcp_redact_pii   = ! empty( $my_POST['wpts_mcp_redact_pii'] ) ? '1' : '0';
+
+            update_option( 'cptslotsb_mcp_enabled', $mcp_enabled );
+            update_option( 'cptslotsb_mcp_allow_writes', $mcp_allow_writes );
+            update_option( 'cptslotsb_mcp_redact_pii', $mcp_redact_pii );
         }
     }
 
