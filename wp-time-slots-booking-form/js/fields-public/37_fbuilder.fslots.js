@@ -603,6 +603,118 @@ $.extend(
 				$(document).trigger('wpts_afterOnChange', { name: me.name, me: me });
 			}
 
+			/**
+			 * Programmatic slot pre-fill hook (used by AI Slot Finder & integrations).
+			 * Navigates the calendar, adjusts quantity1 if applicable, and clicks the
+			 * verified slot link so all native state, totals, and validation stay in sync.
+			 */
+			me.preselectSlot = function (dateStr, hhmm, quantity, callback) {
+				var done = (typeof callback === 'function') ? callback : function () {};
+				if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) {
+					done({ ok: false, reason: 'invalid_args' });
+					return;
+				}
+
+				var timeParts = hhmm.split(':');
+				var targetH   = parseInt(timeParts[0], 10);
+				var targetM   = parseInt(timeParts[1], 10);
+				var targetQty = parseInt(quantity, 10) || 1;
+				var attempts  = 0;
+
+				function applySelection() {
+					if (!me.loadOK && attempts < 40) {
+						attempts++;
+						setTimeout(applySelection, 100);
+						return;
+					}
+
+					var parsedDate = null;
+					try {
+						parsedDate = $.datepicker.parseDate('yy-mm-dd', dateStr);
+					} catch (err) {
+						done({ ok: false, reason: 'invalid_date' });
+						return;
+					}
+
+					// Update quantity1 dropdown when present and different
+					var $q1Select = $fieldWrap.find('select.sbquantity1');
+					if ($q1Select.length && targetQty >= 1) {
+						var validVal = null;
+						$q1Select.find('option').each(function () {
+							if (parseInt($(this).val(), 10) === targetQty) {
+								validVal = $(this).val();
+							}
+						});
+						if (validVal !== null && parseInt($q1Select.val(), 10) !== targetQty) {
+							$q1Select.val(validVal);
+							$fieldWrap.find('select.sbquantity2,select.sbquantity3,select.sbquantity4,select.sbquantity5').val('0');
+							me.allUsedSlots = [];
+							me.usedSlots = {};
+							me.invalidDatesByQuantity = {};
+							me.current_quantity = targetQty;
+						}
+					}
+
+					// Jump datepicker to target date and render its slots synchronously
+					e.datepicker('setDate', parsedDate);
+					me.getD = new Date(parsedDate.getTime());
+					onChangeDateOrQuantity(dateStr);
+
+					var $daySlots = $fieldWrap.find('.slots[d="' + dateStr + '"]');
+					if (!$daySlots.length) {
+						done({ ok: false, reason: 'date_unavailable' });
+						return;
+					}
+
+					var $already = $daySlots.find('.currentSelection a').filter(function () {
+						return parseInt($(this).attr('h1'), 10) === targetH && parseInt($(this).attr('m1'), 10) === targetM;
+					}).first();
+
+					if ($already.length) {
+						done({ ok: true, alreadySelected: true, date: dateStr, time: hhmm, quantity: me.current_quantity });
+						return;
+					}
+
+					var $availLink = $daySlots.find('.availableslot a').filter(function () {
+						return parseInt($(this).attr('h1'), 10) === targetH && parseInt($(this).attr('m1'), 10) === targetM;
+					}).first();
+
+					if (!$availLink.length) {
+						done({ ok: false, reason: 'slot_unavailable' });
+						return;
+					}
+
+					var prevCount = me.allUsedSlots ? me.allUsedSlots.length : 0;
+					$availLink.trigger('click');
+
+					// Confirm the slot is now in allUsedSlots
+					var confirmed = false;
+					if (me.allUsedSlots) {
+						for (var idx = 0; idx < me.allUsedSlots.length; idx++) {
+							if (
+								me.allUsedSlots[idx].d === dateStr &&
+								parseInt(me.allUsedSlots[idx].h1, 10) === targetH &&
+								parseInt(me.allUsedSlots[idx].m1, 10) === targetM
+							) {
+								confirmed = true;
+								break;
+							}
+						}
+					}
+
+					done({
+						ok: confirmed,
+						alreadySelected: false,
+						replaced: (confirmed && prevCount === me.allUsedSlots.length),
+						date: dateStr,
+						time: hhmm,
+						quantity: me.current_quantity
+					});
+				}
+
+				applySelection();
+			};
+
 			e.addClass('notranslate');
 
 			// Ensure price arrays 3..5 exist

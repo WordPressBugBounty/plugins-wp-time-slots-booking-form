@@ -686,6 +686,73 @@ $privacy_policy_url = function_exists('get_privacy_policy_url') ? get_privacy_po
                             </div>
                         <?php endif; ?>
 
+                        <?php if ( $current_user_can_admin ) :
+                        $aisf_cfg    = ( $this->ai_slot_finder && method_exists( $this->ai_slot_finder, 'get_calendar_settings' ) )
+                            ? $this->ai_slot_finder->get_calendar_settings( $this->item )
+                            : array( 'enabled' => false, 'placeholder' => '' );
+                        $aisf_ready  = ( $this->ai_slot_finder && method_exists( $this->ai_slot_finder, 'is_ai_ready' ) )
+                            ? $this->ai_slot_finder->is_ai_ready()
+                            : false;
+                        $aisf_client = ( $this->ai_slot_finder && method_exists( $this->ai_slot_finder, 'is_ai_client_available' ) )
+                            ? $this->ai_slot_finder->is_ai_client_available()
+                            : false;
+                        ?>
+                        <input type="hidden" name="wpts_ai_slot_finder_present" value="1" />
+                        <div class="wpts-collapsible-box<?php echo ! empty( $aisf_cfg['enabled'] ) ? '' : ' wpts-collapsed'; ?>" style="margin-top:16px;">
+                            <div class="wpts-collapsible-header" role="button" tabindex="0" aria-expanded="<?php echo ! empty( $aisf_cfg['enabled'] ) ? 'true' : 'false'; ?>">
+                                <span>✨ <?php esc_html_e( 'Public AI Slot Finder & Form Pre-Fill', 'wp-time-slots-booking-form' ); ?>
+                                    <small class="wpts-muted-inline">(<?php echo ! empty( $aisf_cfg['enabled'] ) ? esc_html__( 'Enabled', 'wp-time-slots-booking-form' ) : esc_html__( 'Optional · Off by default', 'wp-time-slots-booking-form' ); ?>)</small>
+                                </span>
+                                <span class="wpts-collapse-chevron" aria-hidden="true">&#9662;</span>
+                            </div>
+                            <div class="wpts-collapsible-body">
+                                <div class="wpts-grid wpts-cols-2">
+                                    <div class="wpts-field">
+                                        <label for="wpts_ai_slot_finder_enabled"><?php esc_html_e( 'Show AI Slot Finder bar above this booking form?', 'wp-time-slots-booking-form' ); ?></label>
+                                        <select id="wpts_ai_slot_finder_enabled" name="wpts_ai_slot_finder_enabled">
+                                            <option value="0" <?php selected( ! empty( $aisf_cfg['enabled'] ), false ); ?>><?php esc_html_e( 'No (Disabled)', 'wp-time-slots-booking-form' ); ?></option>
+                                            <option value="1" <?php selected( ! empty( $aisf_cfg['enabled'] ), true ); ?>><?php esc_html_e( 'Yes — Let visitors search open slots in plain language', 'wp-time-slots-booking-form' ); ?></option>
+                                        </select>
+                                        <span class="wpts-help"><?php esc_html_e( 'Read-only helper: translates visitor scheduling preferences into verified slot buttons that pre-fill the calendar below. Visitors still complete the normal booking form and CAPTCHA.', 'wp-time-slots-booking-form' ); ?></span>
+                                    </div>
+                                    <div class="wpts-field">
+                                        <label for="wpts_ai_slot_finder_placeholder"><?php esc_html_e( 'Custom search input placeholder (optional)', 'wp-time-slots-booking-form' ); ?></label>
+                                        <input type="text" id="wpts_ai_slot_finder_placeholder" name="wpts_ai_slot_finder_placeholder" maxlength="140" value="<?php echo esc_attr( $aisf_cfg['placeholder'] ); ?>" placeholder="<?php esc_attr_e( 'e.g. Friday afternoon next week, or earliest morning slot...', 'wp-time-slots-booking-form' ); ?>" />
+                                        <span class="wpts-help"><?php esc_html_e( 'Leave blank to use the default localized placeholder.', 'wp-time-slots-booking-form' ); ?></span>
+                                    </div>
+                                </div>
+
+                                <?php if ( $aisf_ready ) : ?>
+                                <div class="wpts-alert wpts-alert-info" style="margin:12px 0 0;">
+                                    <span>✅</span>
+                                    <div>
+                                        <strong><?php esc_html_e( 'WordPress AI Client Ready:', 'wp-time-slots-booking-form' ); ?></strong>
+                                        <?php esc_html_e( 'An active AI Connector was detected. Manage daily cost-protection caps and rate limits under', 'wp-time-slots-booking-form' ); ?>
+                                        <a href="<?php echo esc_url( admin_url( 'admin.php?page=' . $this->menu_parameter . '_settings&gotab=mcparea' ) ); ?>" style="font-weight:700;color:#0369a1;text-decoration:underline;"><?php esc_html_e( 'General Settings → AI Agents & MCP', 'wp-time-slots-booking-form' ); ?></a>.
+                                    </div>
+                                </div>
+                                <?php elseif ( $aisf_client ) : ?>
+                                <div class="wpts-alert wpts-alert-warning" style="margin:12px 0 0;">
+                                    <span>⚠️</span>
+                                    <div>
+                                        <strong><?php esc_html_e( 'No AI Connector Configured Yet:', 'wp-time-slots-booking-form' ); ?></strong>
+                                        <?php esc_html_e( 'The AI Slot Finder bar stays automatically hidden on your website until you connect an AI provider (OpenAI, Anthropic, Google, etc.) under', 'wp-time-slots-booking-form' ); ?>
+                                        <a href="<?php echo esc_url( admin_url( 'options-connectors.php' ) ); ?>" style="font-weight:700;text-decoration:underline;"><?php esc_html_e( 'Settings → Connectors', 'wp-time-slots-booking-form' ); ?></a>.
+                                    </div>
+                                </div>
+                                <?php else : ?>
+                                <div class="wpts-alert wpts-alert-warning" style="margin:12px 0 0;">
+                                    <span>ℹ️</span>
+                                    <div>
+                                        <strong><?php esc_html_e( 'Requires WordPress 7.0+ AI Client:', 'wp-time-slots-booking-form' ); ?></strong>
+                                        <?php esc_html_e( 'WordPress 7.0+ with an active provider under Settings → Connectors is required for the AI Slot Finder. On older WordPress versions, the public search bar remains safely hidden.', 'wp-time-slots-booking-form' ); ?>
+                                    </div>
+                                </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+
                         <div class="wpts-step-nav">
                             <button type="button" class="wpts-btn wpts-btn-secondary" onclick="ahbGoToStep(1);">
                                 &larr; <?php esc_html_e('Previous: Editor & Texts', 'wp-time-slots-booking-form'); ?>

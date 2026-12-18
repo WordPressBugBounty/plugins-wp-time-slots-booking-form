@@ -3,7 +3,7 @@
 Plugin Name: WP Time Slots Booking Form
 Plugin URI: https://wptimeslot.dwbooster.com/
 Description: Time Slots / Appointment Booking Plugin for WordPress
-Version: 1.2.66
+Version: 1.2.67
 Author: CodePeople
 Author URI: https://wptimeslot.dwbooster.com/
 License: GPLv2
@@ -12,7 +12,7 @@ Text Domain: wp-time-slots-booking-form
 
 if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
-if ( ! defined( 'CP_TSLOTSBOOK_VERSION' ) ) define( 'CP_TSLOTSBOOK_VERSION', '1.2.66' );
+if ( ! defined( 'CP_TSLOTSBOOK_VERSION' ) ) define( 'CP_TSLOTSBOOK_VERSION', '1.2.67' );
 
 define('CP_TSLOTSBOOK_DEFER_SCRIPTS_LOADING', (get_option('cp_tslotsb_LOAD_SCRIPTS',"1") == "1"?true:false));
 
@@ -117,15 +117,19 @@ $cp_tslotsb_plugin->gdpr = $cp_tslotsb_gdpr;
 include_once dirname( __FILE__ ) . '/classes/cp-availability.inc.php';
 include_once dirname( __FILE__ ) . '/classes/cp-abilities-service.inc.php';
 include_once dirname( __FILE__ ) . '/classes/cp-abilities.inc.php';
+include_once dirname( __FILE__ ) . '/classes/cp-ai-slot-finder.inc.php';
 
-$cp_tslotsb_availability = new CP_TimeSlotsBooking_Availability( $cp_tslotsb_plugin );
-$cp_tslotsb_ab_service   = new CP_TimeSlotsBooking_Abilities_Service( $cp_tslotsb_plugin, $cp_tslotsb_availability );
-$cp_tslotsb_abilities    = new CP_TimeSlotsBooking_Abilities( $cp_tslotsb_plugin, $cp_tslotsb_ab_service );
+$cp_tslotsb_availability   = new CP_TimeSlotsBooking_Availability( $cp_tslotsb_plugin );
+$cp_tslotsb_ab_service     = new CP_TimeSlotsBooking_Abilities_Service( $cp_tslotsb_plugin, $cp_tslotsb_availability );
+$cp_tslotsb_abilities      = new CP_TimeSlotsBooking_Abilities( $cp_tslotsb_plugin, $cp_tslotsb_ab_service );
+$cp_tslotsb_ai_slot_finder = new CP_TimeSlotsBooking_AI_Slot_Finder( $cp_tslotsb_plugin, $cp_tslotsb_availability );
 
-$cp_tslotsb_plugin->availability = $cp_tslotsb_availability;
-$cp_tslotsb_plugin->abilities    = $cp_tslotsb_abilities;
+$cp_tslotsb_plugin->availability   = $cp_tslotsb_availability;
+$cp_tslotsb_plugin->abilities      = $cp_tslotsb_abilities;
+$cp_tslotsb_plugin->ai_slot_finder = $cp_tslotsb_ai_slot_finder;
 
 add_action( 'plugins_loaded', array( $cp_tslotsb_abilities, 'init' ), 20 );
+add_action( 'init', array( $cp_tslotsb_ai_slot_finder, 'init' ), 20 );
 
 add_action( 'init', array( $cp_tslotsb_gdpr, 'init' ), 5 );
 register_deactivation_hook( __FILE__, array( 'CP_TimeSlotsBooking_GDPR', 'deactivate' ) );
@@ -268,7 +272,7 @@ function cptimeslotsbk_autoptimize_filter_js_exclude($excluded)
                      "jquery.ui.datepicker-th.js,".
                      "jquery.ui.datepicker-uk.js,".
                      "jquery.ui.datepicker-vi.js,".
-                     "jquery.validate.min.js,jQuery.stringify.js,jquery.validate.js";
+                     "jquery.validate.min.js,jQuery.stringify.js,jquery.validate.js,wpts-ai-slot-finder.js";
 }
 
 add_filter('litespeed_cache_optimize_js_excludes', 'cptimeslotsbk_litespeed_cache_optimize_js_excludes' );
@@ -329,7 +333,7 @@ function cptimeslotsbk_litespeed_cache_optimize_js_excludes($options)
                      "jquery.ui.datepicker-th.js\n".
                      "jquery.ui.datepicker-uk.js\n".
                      "jquery.ui.datepicker-vi.js\n".
-                     "jquery.validate.min.js\njQuery.stringify.js\njquery.validate.js\njquery.js\n".$options;
+                     "jquery.validate.min.js\njQuery.stringify.js\njquery.validate.js\nwpts-ai-slot-finder.js\njquery.js\n".$options;
 }
 
 // code for compatibility with third party scripts
@@ -382,6 +386,7 @@ add_filter( 'sgo_javascript_combine_exclude', 'cptimeslotsbk_exclude_js_from_com
 function cptimeslotsbk_exclude_js_from_combination( $exclude_list ) {
     $exclude_list[] = 'cp_tslotsbookingg_language_file';
     $exclude_list[] = 'cp_tslotsbooking_builder_script';
+    $exclude_list[] = 'wpts-ai-slot-finder';
     return $exclude_list;
 }
 
@@ -390,5 +395,6 @@ add_filter( 'sgo_js_minify_exclude', 'cptimeslotsbk_exclude_js_from_minification
 function cptimeslotsbk_exclude_js_from_minification( $exclude_list ) {
     $exclude_list[] = 'cp_tslotsbookingg_language_file';
     $exclude_list[] = 'cp_tslotsbooking_builder_script';
+    $exclude_list[] = 'wpts-ai-slot-finder';
     return $exclude_list;
 }

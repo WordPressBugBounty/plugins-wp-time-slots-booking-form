@@ -3,12 +3,12 @@ Contributors: codepeople
 Donate link: https://wptimeslot.dwbooster.com/download
 Tags: booking, booking calendar, appointment booking, time slots, reservation
 Requires at least: 3.0.5
-Tested up to: 7.1
-Stable tag: 1.2.66
+Tested up to: 7.2
+Stable tag: 1.2.67
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Booking calendar & appointment form for time slot reservations, with Quick Start Wizard, GDPR controls, free AI replies, and WP Abilities API / MCP.
+Booking calendar & appointment form for time slots, with AI Slot Finder, Quick Start Wizard, GDPR controls, free AI replies & WP Abilities API / MCP.
 
 == Description ==
 
@@ -16,7 +16,16 @@ Booking calendar & appointment form for time slot reservations, with Quick Start
 
 Upon booking completion, notification emails are automatically sent to the administrator, ensuring you stay informed of every **calendar booking**. Additionally, a customizable confirmation email can be dispatched to the customer, enhancing their overall booking experience.
 
-= 🤖 NEW: WordPress Abilities API & MCP Adapter Support =
+= ✨ NEW: Public AI Slot Finder & Form Pre-Fill (WordPress 7.0+) =
+
+Help visitors find and pick the right appointment faster with an optional natural-language **AI Slot Finder** bar placed right above your public booking calendar:
+
+* **Natural-Language Slot Search**: Visitors type preferences in plain language (for example, *"Friday afternoon next week"* or *"earliest morning slot for 2"*) or click quick suggestion chips.
+* **Verified Real-Time Results & One-Click Form Pre-Fill**: Uses WordPress 7.0+'s native **AI Client** (`wp_ai_client_prompt()` via **Settings → Connectors**) strictly to parse search filters, then checks real-time availability deterministically in PHP so the AI can never invent open times or quote wrong prices. Clicking any suggested slot automatically sets the date, time slot, and quantity on the booking form below.
+* **Read-Only & Zero Customer PII**: Never creates bookings, never sends emails, and never sends customer names, emails, phones, or existing booking records to an AI model. Visitors still complete your normal booking form, Cookie-less CAPTCHA, and GDPR checkbox.
+* **Built-In Cost & Abuse Protection**: Off by default (admin-only per-calendar opt-in under **Edit Calendar → Step 2 → General Settings**), with same-origin checks, an off-screen honeypot, a 200-character query cap, hashed-IP rate limiting, short-lived intent caching, and an admin-configurable daily lookup cap under **General Settings → AI Agents & MCP**. Automatically stays hidden on WordPress < 7.0 or sites without an active AI Connector.
+
+= 🤖 WordPress Abilities API & MCP Adapter Support =
 
 Connect your booking calendars directly to AI agents (Claude, Cursor, ChatGPT, and WordPress AI workflows) using the native **WordPress Abilities API** (WordPress 6.9+) and the official **WordPress MCP Adapter** plugin—configured under **General Settings → AI Agents & MCP**:
 
@@ -81,7 +90,8 @@ In the **booking calendar**, you can easily set up:
 
 In addition to these **calendar booking** capabilities, the plugin includes:
 
-* **NEW! WordPress Abilities API & MCP Adapter Support**: 12 registered read and write abilities with a server-side availability calculator, opt-in MCP/REST controls, and automatic PII redaction
+* **NEW! Public AI Slot Finder & Form Pre-Fill (WP 7.0+)**: Opt-in natural-language slot search powered by WordPress AI Connectors with verified real-time results, one-click calendar pre-fill, and built-in rate/daily-cap cost protection
+* **WordPress Abilities API & MCP Adapter Support**: 12 registered read and write abilities with a server-side availability calculator, opt-in MCP/REST controls, and automatic PII redaction
 * **Quick Start Wizard**: Launch a complete booking form in 4 guided steps with presets, automatic schedule generation, email delivery check, and one-click publishing
 * **GDPR & Privacy Controls**: IP anonymization, cookie-less CAPTCHA, automated data retention, one-click booking anonymization, AI PII redaction, and native WordPress data export/erasure support
 * **AI-Assisted Email Replies**: Draft and send personalized replies to customer bookings directly from the dashboard using free, keyless AI
@@ -120,6 +130,13 @@ While the free version of the plugin is fully functional, the commercial version
 For a complete list of commercial features, please visit the [plugin download page](https://wptimeslot.dwbooster.com/download).
 
 
+= External Services =
+
+This plugin works completely offline/self-hosted by default and does not connect to any external service unless a site administrator explicitly opts in to one of the optional AI features below:
+
+1. **WordPress AI Connectors (Optional Public AI Slot Finder — Off by Default)**: When a site administrator enables the **Public AI Slot Finder** on a specific calendar (requires WordPress 7.0+ and an active provider configured by the site owner under **Settings → Connectors**, such as OpenAI, Anthropic, or Google), submitting a search sends only the visitor's short scheduling preference (maximum 200 characters) along with the site's current local date/time/timezone and open weekdays through WordPress's native `wp_ai_client_prompt()` API to parse date/time filters. No customer PII (names, emails, phone numbers, IP addresses) and no existing booking records are sent. Data handling is governed by the Terms of Service and Privacy Policy of whichever AI provider the site owner configured under **Settings → Connectors**.
+2. **Pollinations.ai (Optional Admin AI-Assisted Booking Replies — Off by Default)**: When a site administrator explicitly enables the **AI Reply Assistant** toggle inside the **Booking Orders → Reply** modal and clicks **Generate with AI**, the plugin sends the site name, the booking submission text (with customer email addresses, phone numbers, and IP addresses automatically redacted by default under **General Settings → GDPR & Privacy**), and the administrator's brief reply instructions to `https://text.pollinations.ai/` to draft a reply. Administrators can keep this feature disabled or block external AI transmission completely under **General Settings → GDPR & Privacy**. See [Pollinations.ai Terms of Service](https://pollinations.ai/terms) and [Privacy Policy](https://pollinations.ai/privacy).
+
 == Installation ==
 
 To install **WP Time Slots Booking Form**, follow these steps:
@@ -132,6 +149,10 @@ To install **WP Time Slots Booking Form**, follow these steps:
 
 
 == Frequently Asked Questions ==
+
+= Q: How does the Public AI Slot Finder & Form Pre-Fill work? =
+
+A: On WordPress 7.0 or newer, configure an AI provider under **Settings → Connectors** (such as OpenAI, Anthropic, or Google), then open any calendar under **WP Time Slots Booking Form → Edit → Step 2 (General Settings)** and enable **Public AI Slot Finder & Form Pre-Fill**. Visitors can then type a scheduling preference (like *"Friday afternoon next week for 2"*) and click any verified result pill to pre-fill the date, time slot, and quantity directly on the booking form. You can adjust the daily lookup cap, per-IP rate limit, and intent cache TTL anytime under **General Settings → AI Agents & MCP**. On WordPress versions earlier than 7.0 or sites without a configured connector, the bar stays automatically hidden.
 
 = Q: How do I connect my booking calendars to AI agents using the WordPress Abilities API and MCP Adapter? =
 
@@ -273,6 +294,7 @@ You can also use this area to change the JavaScript loading method if a third-pa
 11. GDPR & Privacy Controls
 12. AI Assisted Reply
 13. Quick Start Wizard
+14. Public AI Slot Finder & Form Pre-Fill
 
 == Changelog ==
 
@@ -1055,7 +1077,14 @@ You can also use this area to change the JavaScript loading method if a third-pa
 * Added the General Settings → AI Agents & MCP tab with opt-in read/write exposure toggles, live status diagnostics, and default PII redaction.
 * Hardened booking status update handling for safer programmatic access.
 
+= 1.2.67 =
+* Added the opt-in Public AI Slot Finder & Form Pre-Fill bar for WordPress 7.0+ using the native WordPress AI Client (`wp_ai_client_prompt()`) and Settings → Connectors.
+* Added read-only REST endpoint (`wp-time-slots/v1/slot-finder`) backed by deterministic server-side availability checks, per-IP rate limiting, configurable daily lookup cap, intent caching, honeypot, and same-origin protection.
+* Added native `preselectSlot()` pre-fill support in `37_fbuilder.fslots.js` to set date, time slot, and quantity automatically when visitors click a suggested slot pill.
+* Added per-calendar AI Slot Finder controls in Calendar Editor → Step 2 and WordPress AI Client status & cost-protection controls in General Settings → AI Agents & MCP.
+* Added Autoptimize, LiteSpeed Cache, and SiteGround Speed Optimizer script exclusions for `wpts-ai-slot-finder.js`.
+
 == Upgrade Notice ==
 
-= 1.2.66 =
-* Adds WordPress Abilities API & MCP Adapter support (12 read/write abilities), a server-side availability calculator, and opt-in AI Agents & MCP settings.
+= 1.2.67 =
+* Adds the opt-in Public AI Slot Finder & Form Pre-Fill bar (WordPress 7.0+ AI Connectors) with verified real-time slot suggestions, one-click form pre-fill, and built-in rate/daily-cap cost protection.

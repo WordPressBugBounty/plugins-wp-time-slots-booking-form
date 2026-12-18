@@ -46,7 +46,11 @@ if (isset($_POST["gotab"]))
     }
     else if ($gotab == 'mcparea')
     {
-        $message = __('AI Agents & MCP settings updated.', 'wp-time-slots-booking-form');
+        $mcp_section = isset($_POST["wpts_mcp_section"]) ? sanitize_key($_POST["wpts_mcp_section"]) : 'mcp';
+        if ($mcp_section === 'slot_finder')
+            $message = __('Public AI Slot Finder cost-protection & rate-limit settings updated.', 'wp-time-slots-booking-form');
+        else
+            $message = __('AI Agents & MCP settings updated.', 'wp-time-slots-booking-form');
     }
 } 
 else if (isset($_GET["gotab"]))
@@ -808,6 +812,13 @@ function wptsCopyCssSnippet(btn, elementId) {
                 }
             }
         }
+
+        $aisf_status   = ($this->ai_slot_finder && method_exists($this->ai_slot_finder, 'get_status_info'))
+            ? $this->ai_slot_finder->get_status_info()
+            : array('client_available' => false, 'connector_ready' => false, 'enabled_calendars' => array(), 'today_usage' => 0, 'daily_limit' => 100, 'connectors_url' => admin_url('options-connectors.php'));
+        $aisf_settings = ($this->ai_slot_finder && method_exists($this->ai_slot_finder, 'get_global_settings'))
+            ? $this->ai_slot_finder->get_global_settings()
+            : array('daily_limit' => 100, 'ip_limit' => 10, 'ip_window_minutes' => 10, 'cache_minutes' => 10);
         ?>
 
         <div class="wpts-card">
@@ -870,6 +881,32 @@ function wptsCopyCssSnippet(btn, elementId) {
                             ?>
                         </div>
                     </div>
+
+                    <div class="wpts-mcp-stat-tile">
+                        <div class="wpts-mcp-stat-label"><?php esc_html_e('WordPress AI Client (WP 7.0+)', 'wp-time-slots-booking-form'); ?></div>
+                        <?php if (!empty($aisf_status['connector_ready'])) : ?>
+                            <span class="wpts-mcp-pill is-ok">✅ <?php esc_html_e('Connector Ready', 'wp-time-slots-booking-form'); ?></span>
+                            <div class="wpts-help" style="margin-top:6px;">
+                                <?php
+                                echo esc_html(
+                                    sprintf(
+                                        /* translators: %d: number of calendars with AI Slot Finder enabled */
+                                        __('AI Slot Finder enabled on %d calendar(s).', 'wp-time-slots-booking-form'),
+                                        count($aisf_status['enabled_calendars'])
+                                    )
+                                );
+                                ?>
+                            </div>
+                        <?php elseif (!empty($aisf_status['client_available'])) : ?>
+                            <span class="wpts-mcp-pill is-warn">⚠️ <?php esc_html_e('No Provider Configured', 'wp-time-slots-booking-form'); ?></span>
+                            <div class="wpts-help" style="margin-top:6px;">
+                                <a href="<?php echo esc_url($aisf_status['connectors_url']); ?>"><?php esc_html_e('Configure under Settings → Connectors', 'wp-time-slots-booking-form'); ?> &rarr;</a>
+                            </div>
+                        <?php else : ?>
+                            <span class="wpts-mcp-pill is-muted">ℹ️ <?php esc_html_e('Requires WP 7.0+', 'wp-time-slots-booking-form'); ?></span>
+                            <div class="wpts-help" style="margin-top:6px;"><?php esc_html_e('Needed for the public AI Slot Finder.', 'wp-time-slots-booking-form'); ?></div>
+                        <?php endif; ?>
+                    </div>
                 </div>
 
                 <?php if (!$can_manage_mcp) : ?>
@@ -886,6 +923,7 @@ function wptsCopyCssSnippet(btn, elementId) {
                     <input name="nonce" type="hidden" value="<?php echo esc_attr($nonce); ?>" />
                     <input name="<?php echo esc_attr($cpid); ?>_post_edition" type="hidden" value="1" />
                     <input name="gotab" type="hidden" value="mcparea" />
+                    <input name="wpts_mcp_section" type="hidden" value="mcp" />
 
                     <div class="wpts-section-divider">
                         <h4><?php esc_html_e('MCP & REST Exposure Controls', 'wp-time-slots-booking-form'); ?></h4>
@@ -980,6 +1018,109 @@ function wptsCopyCssSnippet(btn, elementId) {
             }
         })();
         </script>
+
+        <!-- Public AI Slot Finder Cost Protection & Rate Limits Card -->
+        <div class="wpts-card">
+            <div class="wpts-card-header">
+                <div>
+                    <h3 class="wpts-card-title">✨ <?php esc_html_e('Public AI Slot Finder & Form Pre-Fill — Cost Protection', 'wp-time-slots-booking-form'); ?></h3>
+                    <p class="wpts-card-desc"><?php esc_html_e('Protect your WordPress AI Connector API credits with per-IP rate limits, an optional daily site-wide lookup cap, and short-lived intent caching. Enable the search bar per calendar under Calendar Editor → Step 2 (General Settings).', 'wp-time-slots-booking-form'); ?></p>
+                </div>
+                <div>
+                    <span class="wpts-mcp-pill is-muted">
+                        <?php
+                        if ($aisf_settings['daily_limit'] > 0) {
+                            echo esc_html(sprintf(__('Today: %1$d / %2$d lookups', 'wp-time-slots-booking-form'), intval($aisf_status['today_usage']), intval($aisf_settings['daily_limit'])));
+                        } else {
+                            echo esc_html(sprintf(__('Today: %d lookups (Unlimited)', 'wp-time-slots-booking-form'), intval($aisf_status['today_usage'])));
+                        }
+                        ?>
+                    </span>
+                </div>
+            </div>
+            <div class="wpts-card-body">
+                <form method="post" action="" name="cpformconf_aisf">
+                    <input name="nonce" type="hidden" value="<?php echo esc_attr($nonce); ?>" />
+                    <input name="<?php echo esc_attr($cpid); ?>_post_edition" type="hidden" value="1" />
+                    <input name="gotab" type="hidden" value="mcparea" />
+                    <input name="wpts_mcp_section" type="hidden" value="slot_finder" />
+
+                    <div class="wpts-grid wpts-cols-4">
+                        <div class="wpts-field">
+                            <label for="wpts_aisf_daily_limit"><?php esc_html_e('Daily Site-Wide Lookup Cap', 'wp-time-slots-booking-form'); ?></label>
+                            <input type="number" min="0" max="100000" id="wpts_aisf_daily_limit" name="wpts_aisf_daily_limit" value="<?php echo esc_attr($aisf_settings['daily_limit']); ?>" <?php disabled(!$can_manage_mcp); ?> />
+                            <span class="wpts-help"><?php esc_html_e('Max AI calls per day (0 = unlimited). Cached queries do not count.', 'wp-time-slots-booking-form'); ?></span>
+                        </div>
+
+                        <div class="wpts-field">
+                            <label for="wpts_aisf_ip_limit"><?php esc_html_e('Max Requests per Visitor IP', 'wp-time-slots-booking-form'); ?></label>
+                            <input type="number" min="1" max="500" id="wpts_aisf_ip_limit" name="wpts_aisf_ip_limit" value="<?php echo esc_attr($aisf_settings['ip_limit']); ?>" <?php disabled(!$can_manage_mcp); ?> />
+                            <span class="wpts-help"><?php esc_html_e('Tracked using salted hashed IPs (no raw IPs stored).', 'wp-time-slots-booking-form'); ?></span>
+                        </div>
+
+                        <div class="wpts-field">
+                            <label for="wpts_aisf_ip_window"><?php esc_html_e('Rate-Limit Window (Minutes)', 'wp-time-slots-booking-form'); ?></label>
+                            <input type="number" min="1" max="1440" id="wpts_aisf_ip_window" name="wpts_aisf_ip_window" value="<?php echo esc_attr($aisf_settings['ip_window_minutes']); ?>" <?php disabled(!$can_manage_mcp); ?> />
+                            <span class="wpts-help"><?php esc_html_e('Sliding window duration for the per-IP cap.', 'wp-time-slots-booking-form'); ?></span>
+                        </div>
+
+                        <div class="wpts-field">
+                            <label for="wpts_aisf_cache_minutes"><?php esc_html_e('Intent Cache TTL (Minutes)', 'wp-time-slots-booking-form'); ?></label>
+                            <input type="number" min="0" max="120" id="wpts_aisf_cache_minutes" name="wpts_aisf_cache_minutes" value="<?php echo esc_attr($aisf_settings['cache_minutes']); ?>" <?php disabled(!$can_manage_mcp); ?> />
+                            <span class="wpts-help"><?php esc_html_e('Caches parsed date/time intents (availability is always live). 0 disables.', 'wp-time-slots-booking-form'); ?></span>
+                        </div>
+                    </div>
+
+                    <div class="wpts-field" style="margin-top:16px;">
+                        <label for="wpts_aisf_preferred_models"><?php esc_html_e('Preferred Lightweight Model(s) (Optional)', 'wp-time-slots-booking-form'); ?></label>
+                        <input type="text" id="wpts_aisf_preferred_models" name="wpts_aisf_preferred_models" value="<?php echo esc_attr(isset($aisf_settings['preferred_models']) ? $aisf_settings['preferred_models'] : ''); ?>" placeholder="<?php esc_attr_e('Auto (lightweight defaults: gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-2.5-flash-lite, gpt-5-mini, claude-haiku-4-5)', 'wp-time-slots-booking-form'); ?>" <?php disabled(!$can_manage_mcp); ?> />
+                        <span class="wpts-help"><?php esc_html_e('Leave blank to automatically prefer fast, low-cost / free-tier models on your configured WordPress AI Connector. You can also enter one or more comma-separated model IDs in priority order (e.g. gemini-3.5-flash-lite, gemini-3.8-flash).', 'wp-time-slots-booking-form'); ?></span>
+                    </div>
+
+                    <?php if (!empty($aisf_status['last_error']) && is_array($aisf_status['last_error'])) : ?>
+                    <div class="wpts-alert wpts-alert-warning" style="margin-top:14px;margin-bottom:0;">
+                        <span>⚠️</span>
+                        <div>
+                            <strong><?php esc_html_e('Last AI Provider Error', 'wp-time-slots-booking-form'); ?></strong>
+                            (<?php echo esc_html($aisf_status['last_error']['time']); ?>):
+                            <code><?php echo esc_html($aisf_status['last_error']['code']); ?></code>
+                            &mdash; <?php echo esc_html($aisf_status['last_error']['message']); ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+
+                    <?php
+                    global $wpdb;
+                    $cal_rows = $wpdb->get_results("SELECT id, form_name FROM " . $wpdb->prefix . $this->table_items . " ORDER BY id ASC LIMIT 50");
+                    if (is_array($cal_rows) && !empty($cal_rows)) :
+                    ?>
+                    <div class="wpts-subbox" style="margin-top:16px;">
+                        <strong style="display:block;font-size:13px;margin-bottom:8px;"><?php esc_html_e('Per-Calendar Opt-In Status', 'wp-time-slots-booking-form'); ?></strong>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                            <?php foreach ($cal_rows as $crow) :
+                                $is_cal_on = in_array(intval($crow->id), $aisf_status['enabled_calendars'], true);
+                            ?>
+                                <a href="<?php echo esc_url(admin_url('admin.php?page=' . $this->menu_parameter . '&cal=' . intval($crow->id))); ?>"
+                                   class="wpts-mcp-pill <?php echo $is_cal_on ? 'is-ok' : 'is-muted'; ?>"
+                                   style="text-decoration:none;">
+                                    <?php echo $is_cal_on ? '✅' : '○'; ?>
+                                    #<?php echo intval($crow->id); ?> <?php echo esc_html($crow->form_name); ?>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                        <span class="wpts-help" style="display:block;margin-top:8px;"><?php esc_html_e('Click any calendar above to enable or disable the AI Slot Finder in Step 2 (General Settings).', 'wp-time-slots-booking-form'); ?></span>
+                    </div>
+                    <?php endif; ?>
+
+                    <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--wpts-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+                        <span class="wpts-help"><?php esc_html_e('Read-only & zero-PII: Visitors only search open times; bookings still submit through your normal form & CAPTCHA.', 'wp-time-slots-booking-form'); ?></span>
+                        <button type="submit" class="wpts-btn wpts-btn-primary" <?php disabled(!$can_manage_mcp); ?>>
+                            💾 <?php esc_html_e('Save Slot Finder Limits', 'wp-time-slots-booking-form'); ?>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
 
         <!-- Registered Abilities Reference & CLI Testing Card -->
         <div class="wpts-card">

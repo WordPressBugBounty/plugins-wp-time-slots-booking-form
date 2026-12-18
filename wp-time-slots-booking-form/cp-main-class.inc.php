@@ -14,8 +14,9 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
     private $include_user_data_csv = false;
     public $CP_CFPP_global_templates;
     public $gdpr = null;
-    public $availability = null;
-    public $abilities    = null;    
+    public $availability   = null;
+    public $abilities      = null;
+    public $ai_slot_finder = null;    
     public $last_purged_ical_count = null;
     private $old_css_placeholder = '/* Styles definition here */';
     private $postURL;
@@ -822,6 +823,10 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         $raw_form_str = str_replace('"','&quot;',esc_attr($raw_form_str));
         // END:: code to load form settings
 
+        if ( ! is_admin() && $this->ai_slot_finder && method_exists( $this->ai_slot_finder, 'render_public_bar' ) ) {
+            $this->ai_slot_finder->render_public_bar( $this->item, '_' . $this->print_counter );
+        }
+
         if (!defined('CP_AUTH_INCLUDE')) define('CP_AUTH_INCLUDE',true);
         @include dirname( __FILE__ ) . '/cp-public-int.inc.php';
         if (!CP_TSLOTSBOOK_DEFER_SCRIPTS_LOADING)
@@ -1038,7 +1043,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
 
     function insert_adminScripts($hook) {
-        $ver = defined('CP_TSLOTSBOOK_VERSION') ? CP_TSLOTSBOOK_VERSION : '1.2.62';
+        $ver = defined('CP_TSLOTSBOOK_VERSION') ? CP_TSLOTSBOOK_VERSION : '1.2.67';
 
         // Kept global intentionally so the "New" badge on the Styles Editor submenu renders across wp-admin.
         wp_enqueue_style('wpts-genstyle', plugins_url('/css/genstyle.css', __FILE__), array(), $ver);
@@ -2781,13 +2786,27 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
                 wp_die( esc_html__( 'You do not have permission to change AI & MCP settings.', 'wp-time-slots-booking-form' ), 403 );
             }
 
-            $mcp_enabled      = ! empty( $my_POST['wpts_mcp_enabled'] ) ? '1' : '0';
-            $mcp_allow_writes = ( $mcp_enabled === '1' && ! empty( $my_POST['wpts_mcp_allow_writes'] ) ) ? '1' : '0';
-            $mcp_redact_pii   = ! empty( $my_POST['wpts_mcp_redact_pii'] ) ? '1' : '0';
+            $mcp_section = isset( $my_POST['wpts_mcp_section'] ) ? sanitize_key( $my_POST['wpts_mcp_section'] ) : 'mcp';
 
-            update_option( 'cptslotsb_mcp_enabled', $mcp_enabled );
-            update_option( 'cptslotsb_mcp_allow_writes', $mcp_allow_writes );
-            update_option( 'cptslotsb_mcp_redact_pii', $mcp_redact_pii );
+            if ( $mcp_section === 'slot_finder' ) {
+                if ( $this->ai_slot_finder && method_exists( $this->ai_slot_finder, 'save_global_settings' ) ) {
+                    $this->ai_slot_finder->save_global_settings( array(
+                        'daily_limit'       => isset( $my_POST['wpts_aisf_daily_limit'] ) ? intval( $my_POST['wpts_aisf_daily_limit'] ) : 100,
+                        'ip_limit'          => isset( $my_POST['wpts_aisf_ip_limit'] ) ? intval( $my_POST['wpts_aisf_ip_limit'] ) : 10,
+                        'ip_window_minutes' => isset( $my_POST['wpts_aisf_ip_window'] ) ? intval( $my_POST['wpts_aisf_ip_window'] ) : 10,
+                        'cache_minutes'     => isset( $my_POST['wpts_aisf_cache_minutes'] ) ? intval( $my_POST['wpts_aisf_cache_minutes'] ) : 10,
+                        'preferred_models'  => isset( $my_POST['wpts_aisf_preferred_models'] ) ? sanitize_text_field( $my_POST['wpts_aisf_preferred_models'] ) : '',
+                    ) );
+                }
+            } else {
+                $mcp_enabled      = ! empty( $my_POST['wpts_mcp_enabled'] ) ? '1' : '0';
+                $mcp_allow_writes = ( $mcp_enabled === '1' && ! empty( $my_POST['wpts_mcp_allow_writes'] ) ) ? '1' : '0';
+                $mcp_redact_pii   = ! empty( $my_POST['wpts_mcp_redact_pii'] ) ? '1' : '0';
+
+                update_option( 'cptslotsb_mcp_enabled', $mcp_enabled );
+                update_option( 'cptslotsb_mcp_allow_writes', $mcp_allow_writes );
+                update_option( 'cptslotsb_mcp_redact_pii', $mcp_redact_pii );
+            }
         }
     }
 
@@ -2892,6 +2911,12 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         }
 
         $wpdb->update ( $wpdb->prefix.$this->table_items, $data, array( 'id' => $this->item ), null, array( '%d' ) );
+
+        if ( current_user_can( 'manage_options' ) && $this->ai_slot_finder && method_exists( $this->ai_slot_finder, 'save_calendar_settings' ) && isset( $my_POST['wpts_ai_slot_finder_present'] ) ) {
+            $aisf_enabled     = ( isset( $my_POST['wpts_ai_slot_finder_enabled'] ) && $my_POST['wpts_ai_slot_finder_enabled'] === '1' );
+            $aisf_placeholder = isset( $my_POST['wpts_ai_slot_finder_placeholder'] ) ? sanitize_text_field( $my_POST['wpts_ai_slot_finder_placeholder'] ) : '';
+            $this->ai_slot_finder->save_calendar_settings( $this->item, $aisf_enabled, $aisf_placeholder );
+        }
 
         if (isset($my_POST["savepublish"]))
         {
