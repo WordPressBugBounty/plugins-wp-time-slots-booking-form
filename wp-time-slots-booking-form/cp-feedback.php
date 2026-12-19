@@ -27,6 +27,9 @@ function cptslotsb_feedback_insert_adminScripts($hook) {
 // This function is used only if explicitly accepted (opt-in) by the user
 function cptslotsb_feedback() {    
     global $cptslotsb_plugfile, $cptslotsb_plugslug;
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( '', 403 );
+	}
 	if (
 		isset( $_POST['_wpnonce'] ) &&
 		wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ), 'wpts-feedback' )

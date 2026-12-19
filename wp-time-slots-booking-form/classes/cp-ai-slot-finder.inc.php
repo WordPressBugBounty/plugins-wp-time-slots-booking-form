@@ -456,7 +456,7 @@ class CP_TimeSlotsBooking_AI_Slot_Finder {
 		}
 		$this->script_enqueued = true;
 
-		$ver = defined( 'CP_TSLOTSBOOK_VERSION' ) ? CP_TSLOTSBOOK_VERSION : '1.2.67';
+		$ver = defined( 'CP_TSLOTSBOOK_VERSION' ) ? CP_TSLOTSBOOK_VERSION : '1.2.68';
 
 		wp_enqueue_script(
 			'wpts-ai-slot-finder',

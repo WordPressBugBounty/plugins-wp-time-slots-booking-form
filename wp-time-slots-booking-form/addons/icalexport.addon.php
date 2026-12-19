@@ -307,7 +307,7 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
             foreach($rows as $item)
                 if ($item->ipaddr != 'remote-ical-file')
                 {
-                    $data = unserialize($item->posted_data);
+                    $data = @unserialize($item->posted_data, array('allowed_classes' => false));
                     if ( ! is_array( $data ) ) $data = array();
                     if ( empty( $data["apps"] ) || ! is_array( $data["apps"] ) ) continue;
                     $ct = 0;

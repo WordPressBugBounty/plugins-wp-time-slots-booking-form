@@ -9,7 +9,12 @@ $this->item = intval($_GET["cal"]);
 $current_user = wp_get_current_user();
 $current_user_access = current_user_can('manage_options');
 
-if ( !is_admin() || (!$current_user_access && !@in_array($current_user->ID, unserialize($this->get_option("cp_user_access","")))))
+$allowed_users = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false));
+if (!is_array($allowed_users)) {
+    $allowed_users = array();
+}
+
+if ( !is_admin() || (!$current_user_access && ($this->item <= 0 || !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true))) )
 {
     echo 'Direct access not allowed.';
     exit;
@@ -81,7 +86,7 @@ foreach ($events as $item)
         $unique_emails[strtolower(trim($item->notifyto))] = true;
     }
 
-    $params = unserialize($item->posted_data);
+    $params = @unserialize($item->posted_data, array('allowed_classes' => false));
     
     $price = 0;
     if (is_array($params)) {
@@ -481,7 +486,7 @@ $has_active_filters = (!empty($_GET["search"]) || !empty($_GET["dfrom"]) || !emp
                             foreach ($myrows as $item)
                             {
                                 $this->setId($item->id);
-                                $options = unserialize($this->get_option('cp_user_access', serialize(array()))); 
+                                $options = @unserialize($this->get_option('cp_user_access', ''), array('allowed_classes' => false)); 
                                 $this->setId($saveditem);
                                 if (!is_array($options))
                                     $options = array();        

@@ -9,9 +9,13 @@ $this->item = intval($_GET["cal"]);
 $blocked_by_admin_indicator = isset($this->blocked_by_admin_indicator) ? $this->blocked_by_admin_indicator : 'BLOCKED@BY.ADMIN';
 
 $current_user = wp_get_current_user();
-$current_user_access = current_user_can('edit_pages');
+$current_user_access = current_user_can('manage_options');
+$allowed_users = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false));
+if (!is_array($allowed_users)) {
+    $allowed_users = array();
+}
 
-if ( !is_admin() || (!$current_user_access && !@in_array($current_user->ID, unserialize($this->get_option("cp_user_access","")))))
+if ( !is_admin() || (!$current_user_access && ($this->item <= 0 || !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true))) )
 {
     echo 'Direct access not allowed.';
     exit;
@@ -40,7 +44,7 @@ $blockedstatuses = explode(",", get_option('cp_cpappb_statuses_block',',Attended
 
 foreach ($rows as $item)
 {        
-    $data = unserialize($item->posted_data);
+    $data = @unserialize($item->posted_data, array('allowed_classes' => false));
     if (is_array($data) && isset($data["apps"]) && is_array($data["apps"])) {
         foreach ($data["apps"] as $app) {
             if ( in_array($app["cancelled"], $blockedstatuses) )

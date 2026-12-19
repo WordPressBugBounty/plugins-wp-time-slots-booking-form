@@ -425,8 +425,9 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         ."time<=%s ORDER BY time DESC LIMIT 0,1000", date("Y-m-d",strtotime($to." +1 day" ))) );
         foreach($rows as $item)
         {
-            $data = unserialize($item->posted_data);
-            if (!$paidonly || $data['paid'])
+            $data = @unserialize($item->posted_data, array('allowed_classes' => false));
+            if (!is_array($data) || empty($data['apps']) || !is_array($data['apps'])) continue;
+            if (!$paidonly || !empty($data['paid']))
             {
                 foreach($data["apps"] as $app)
                     if ($app["date"] >= $from && $app["date"] <= $to && ($status == '-1' || $status == $app["cancelled"]) )
@@ -1043,7 +1044,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
 
     function insert_adminScripts($hook) {
-        $ver = defined('CP_TSLOTSBOOK_VERSION') ? CP_TSLOTSBOOK_VERSION : '1.2.67';
+        $ver = defined('CP_TSLOTSBOOK_VERSION') ? CP_TSLOTSBOOK_VERSION : '1.2.68';
 
         // Kept global intentionally so the "New" badge on the Styles Editor submenu renders across wp-admin.
         wp_enqueue_style('wpts-genstyle', plugins_url('/css/genstyle.css', __FILE__), array(), $ver);
@@ -1879,8 +1880,8 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             $tmp2 = array();
             for ($i=0; $i < count($myrows); $i++)
             {
-                $data = unserialize($myrows[$i]->posted_data);
-                if (is_array($data) && is_array($data["apps"]))
+                $data = @unserialize($myrows[$i]->posted_data, array('allowed_classes' => false));
+                if (is_array($data) && isset($data["apps"]) && is_array($data["apps"]))
                   for($k=0; $k<count($data["apps"]); $k++)
                     if ( (!isset($data["apps"][$k]["cancelled"]) || $data["apps"][$k]["cancelled"] == '') &&
                         ( !isset($data["apps"][$k]["field"]) || @$data["apps"][$k]["field"] == $field || $field == '')
@@ -2409,7 +2410,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             return;
 
         if (!count($params))
-            $params = unserialize($myrows[0]->posted_data);
+            $params = @unserialize($myrows[0]->posted_data, array('allowed_classes' => false));
         if ( ! is_array( $params ) )
             $params = array();
         if ( empty( $params['itemnumber'] ) )
@@ -3009,10 +3010,12 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
                 $value = array($item->id,$this->get_option('form_name',''), $item->time, $item->ipaddr, $item->notifyto);
             else
                 $value = array($item->id,$this->get_option('form_name',''),  $item->time, $item->notifyto);
-            if ($item->posted_data)
-                $data = unserialize($item->posted_data);
-            else
+            if ($item->posted_data) {
+                $data = @unserialize($item->posted_data, array('allowed_classes' => false));
+                if (!is_array($data)) $data = array();
+            } else {
                 $data = array();
+            }
 
             $end = count($fields);
             for ($i=0; $i<$end; $i++)
@@ -3136,9 +3139,10 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
        
         foreach($rows as $item)
         {        
-            $data = unserialize($item->posted_data);
+            $data = @unserialize($item->posted_data, array('allowed_classes' => false));
+            if (!is_array($data) || empty($data['apps']) || !is_array($data['apps'])) continue;
                 
-            if (!$paidonly || $data['paid'])
+            if (!$paidonly || !empty($data['paid']))
             {
                 foreach($data["apps"] as $app)
                     if ($app["date"] >= $from && $app["date"] <= $to && ($status == '-1' || $status == $app["cancelled"]) )
@@ -3432,10 +3436,12 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             else
                 $value = array($item->id, $form_name, $item->time, $item->notifyto);
             $last_sent_id = $item->id;
-            if ($item->posted_data)
-                $data = unserialize($item->posted_data);
-            else
+            if ($item->posted_data) {
+                $data = @unserialize($item->posted_data, array('allowed_classes' => false));
+                if (!is_array($data)) $data = array();
+            } else {
                 $data = array();
+            }
 
             $end = count($fields);
             for ($i=0; $i<$end; $i++)
@@ -3787,10 +3793,8 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
     public function handle_toggle_ai_reply_ajax() {
         check_ajax_referer( 'cptslotsb_reply_nonce', 'nonce' );
 
-        $cal_id = isset( $_POST['cal_id'] ) ? intval( $_POST['cal_id'] ) : 0;
-        $has_access = current_user_can( 'edit_pages' ) || ( method_exists( $this, 'check_current_user_access' ) && $this->check_current_user_access( $cal_id ) );
-        if ( ! $has_access ) {
-            wp_send_json_error( __( 'Unauthorized access.', 'wp-time-slots-booking-form' ) );
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( __( 'Only site administrators can change this setting.', 'wp-time-slots-booking-form' ), 403 );
         }
 
         $enabled = ( isset( $_POST['enabled'] ) && intval( $_POST['enabled'] ) === 1 ) ? '1' : '0';
@@ -3839,9 +3843,9 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         check_ajax_referer( 'cptslotsb_reply_nonce', 'nonce' );
 
         $cal_id = isset( $_POST['cal_id'] ) ? intval( $_POST['cal_id'] ) : 0;
-        $has_access = current_user_can( 'edit_pages' ) || ( method_exists( $this, 'check_current_user_access' ) && $this->check_current_user_access( $cal_id ) );
+        $has_access = current_user_can( 'manage_options' ) || ( $cal_id > 0 && method_exists( $this, 'check_current_user_access' ) && $this->check_current_user_access( $cal_id ) );
         if ( ! $has_access ) {
-            wp_send_json_error( __( 'Unauthorized access.', 'wp-time-slots-booking-form' ) );
+            wp_send_json_error( __( 'Unauthorized access.', 'wp-time-slots-booking-form' ), 403 );
         }
         
         if ( get_option( 'cptslotsb_ai_reply_enabled', '0' ) !== '1' ) {
@@ -3909,52 +3913,73 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         check_ajax_referer( 'cptslotsb_reply_nonce', 'nonce' );
 
         $message_id = isset( $_POST['message_id'] ) ? intval( $_POST['message_id'] ) : 0;
-        $to_email   = isset( $_POST['to_email'] ) ? sanitize_email( wp_unslash( $_POST['to_email'] ) ) : '';
         $subject    = isset( $_POST['subject'] ) ? sanitize_text_field( wp_unslash( $_POST['subject'] ) ) : '';
         $reply_body = isset( $_POST['reply_body'] ) ? sanitize_textarea_field( wp_unslash( $_POST['reply_body'] ) ) : '';
 
-        $msg_row = null;
-        $form_id = 0;
-        if ( $message_id > 0 ) {
-            $msg_row = $wpdb->get_row( $wpdb->prepare(
-                "SELECT * FROM {$wpdb->prefix}{$this->table_messages} WHERE id = %d",
-                $message_id
-            ) );
-            if ( $msg_row ) {
-                $form_id = intval( $msg_row->formid );
-            }
+        if ( $message_id <= 0 ) {
+            wp_send_json_error( __( 'Invalid booking ID.', 'wp-time-slots-booking-form' ), 400 );
         }
 
-        $has_access = current_user_can( 'edit_pages' ) || ( method_exists( $this, 'check_current_user_access' ) && $this->check_current_user_access( $form_id ) );
+        $msg_row = $wpdb->get_row( $wpdb->prepare(
+            "SELECT * FROM {$wpdb->prefix}{$this->table_messages} WHERE id = %d",
+            $message_id
+        ) );
+        if ( ! $msg_row ) {
+            wp_send_json_error( __( 'Booking record not found.', 'wp-time-slots-booking-form' ), 404 );
+        }
+
+        $form_id    = intval( $msg_row->formid );
+        $has_access = current_user_can( 'manage_options' ) || ( $form_id > 0 && method_exists( $this, 'check_current_user_access' ) && $this->check_current_user_access( $form_id ) );
         if ( ! $has_access ) {
-            wp_send_json_error( __( 'Unauthorized access.', 'wp-time-slots-booking-form' ) );
+            wp_send_json_error( __( 'Unauthorized access.', 'wp-time-slots-booking-form' ), 403 );
         }
 
+        // Prevent replying to admin-blocked slots or GDPR-anonymized records
+        $blocked_indicator = isset( $this->blocked_by_admin_indicator ) ? $this->blocked_by_admin_indicator : 'BLOCKED@BY.ADMIN';
+        if ( (string) $msg_row->notifyto === $blocked_indicator ) {
+            wp_send_json_error( __( 'Cannot reply to an admin-blocked slot.', 'wp-time-slots-booking-form' ), 400 );
+        }
+        $posted_data = ! empty( $msg_row->posted_data )
+            ? @unserialize( $msg_row->posted_data, array( 'allowed_classes' => false ) )
+            : array();
+        if ( is_array( $posted_data ) && ! empty( $posted_data['gdpr_anonymized'] ) ) {
+            wp_send_json_error( __( 'Cannot reply to an anonymized booking.', 'wp-time-slots-booking-form' ), 400 );
+        }
+
+        // Strictly derive recipient email from the stored booking record (never client-supplied $_POST['to_email'])
+        $to_email = sanitize_email( (string) $msg_row->notifyto );
         if ( ! is_email( $to_email ) ) {
-            wp_send_json_error( __( 'Invalid recipient email address.', 'wp-time-slots-booking-form' ) );
+            wp_send_json_error( __( 'This booking does not have a valid recipient email address.', 'wp-time-slots-booking-form' ), 400 );
         }
         if ( empty( $subject ) || empty( $reply_body ) ) {
-            wp_send_json_error( __( 'Subject and message body are required.', 'wp-time-slots-booking-form' ) );
+            wp_send_json_error( __( 'Subject and message body are required.', 'wp-time-slots-booking-form' ), 400 );
         }
 
-        $from_email = get_option( 'admin_email' );
+        $from_email = sanitize_email( get_option( 'admin_email' ) );
         $from_name  = get_bloginfo( 'name' );
 
         if ( $form_id > 0 ) {
+            $saved_item = $this->getId();
             $this->setId( $form_id );
             $configured_from = trim( $this->get_option( 'fp_from_email', '' ) );
             if ( is_email( $configured_from ) ) {
-                $from_email = $configured_from;
+                $from_email = sanitize_email( $configured_from );
             }
             $configured_name = trim( $this->get_option( 'fp_from_name', '' ) );
             if ( ! empty( $configured_name ) ) {
                 $from_name = $configured_name;
             }
+            $this->setId( $saved_item );
+        }
+
+        $safe_from_name = trim( str_replace( array( "\r", "\n", '"' ), '', wp_strip_all_tags( (string) $from_name ) ) );
+        if ( $safe_from_name === '' ) {
+            $safe_from_name = $from_email;
         }
 
         $headers = array(
             'Content-Type: text/plain; charset=UTF-8',
-            'From: "' . $from_name . '" <' . $from_email . '>',
+            'From: "' . $safe_from_name . '" <' . $from_email . '>',
         );
 
         $sent = wp_mail( $to_email, $subject, $reply_body, $headers );
@@ -3964,16 +3989,14 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         }
 
         // Append reply log to the booking record
-        if ( ! empty( $msg_row ) ) {
-            $updated_data = $msg_row->data . "\n--- Replied on " . current_time( 'Y-m-d H:i' ) . " ---\n" . $reply_body . "\n";
-            $wpdb->update(
-                $wpdb->prefix . $this->table_messages,
-                array( 'data' => $updated_data ),
-                array( 'id' => $message_id ),
-                array( '%s' ),
-                array( '%d' )
-            );
-        }
+        $updated_data = $msg_row->data . "\n--- Replied on " . current_time( 'Y-m-d H:i' ) . " ---\n" . $reply_body . "\n";
+        $wpdb->update(
+            $wpdb->prefix . $this->table_messages,
+            array( 'data' => $updated_data ),
+            array( 'id' => $message_id ),
+            array( '%s' ),
+            array( '%d' )
+        );
 
         wp_send_json_success( __( 'Reply sent successfully!', 'wp-time-slots-booking-form' ) );
     }    

@@ -9,7 +9,12 @@ $this->setId(isset($_GET["ahbcalendar"]) ? intval($_GET["ahbcalendar"]) : 0);
 $current_user = wp_get_current_user();
 $current_user_access = current_user_can('manage_options');
 
-if ( !is_admin() || (!$current_user_access && !@in_array($current_user->ID, unserialize($this->get_option("cp_user_access","")))))
+$allowed_users = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false));
+if (!is_array($allowed_users)) {
+    $allowed_users = array();
+}
+
+if ( !is_admin() || (!$current_user_access && ($this->getId() <= 0 || !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true))) )
 {
     echo 'Direct access not allowed.';
     exit;
@@ -383,7 +388,7 @@ $active_form_name = $this->item ? $this->get_option("form_name", "Calendar") : '
                     foreach ($myrows as $item)
                     {        
                         $this->setId($item->id);
-                        if ($current_user_access || @in_array($current_user->ID, unserialize($this->get_option("cp_user_access",""))))
+                        $item_access = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false)); if ($current_user_access || (is_array($item_access) && in_array(intval($current_user->ID), array_map('intval', $item_access), true)))
                             echo '<option value="'.intval($item->id).'"'.(intval($item->id)==intval($saved_id)?" selected":"").'>#'.intval($item->id).' — '.esc_html($item->form_name).'</option>';
                     }    
                     $this->setId($saved_id);

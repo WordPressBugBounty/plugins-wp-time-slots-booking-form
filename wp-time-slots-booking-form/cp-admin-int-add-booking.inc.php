@@ -4,16 +4,20 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
 global $wpdb;
 
+$this->item = intval((isset($_GET["cal"]) ? $_GET["cal"] : 0));
+
 $current_user = wp_get_current_user();
 $current_user_access = current_user_can('manage_options');
+$allowed_users = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false));
+if (!is_array($allowed_users)) {
+    $allowed_users = array();
+}
 
-if ( !is_admin() || (!$current_user_access && !@in_array($current_user->ID, unserialize($this->get_option("cp_user_access","")))))
+if ( !is_admin() || (!$current_user_access && ($this->item <= 0 || !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true))) )
 {
     echo 'Direct access not allowed.';
     exit;
 }
-
-$this->item = intval($_GET["cal"]);
 
 $message = '';
 $booking_added = ( 'POST' == $_SERVER['REQUEST_METHOD'] && isset( $_POST[$this->prefix.'_pform_process'] ) );
@@ -188,7 +192,7 @@ $all_forms = $wpdb->get_results( "SELECT id, form_name, cp_user_access FROM " . 
                 <label for="wpts_switch_cal" style="font-weight:600;color:var(--wpts-text-muted);"><?php esc_html_e('Switch Calendar:', 'wp-time-slots-booking-form'); ?></label>
                 <select id="wpts_switch_cal" onchange="window.location.href='admin.php?page=<?php echo esc_js($this->menu_parameter); ?>&addbk=1&cal='+this.value;">
                     <?php foreach ( $all_forms as $f ) : 
-                        $u_access = @unserialize($f->cp_user_access);
+                        $u_access = @unserialize($f->cp_user_access, array('allowed_classes' => false));
                         if ( $current_user_access || (is_array($u_access) && in_array($current_user->ID, $u_access)) ) :
                     ?>
                         <option value="<?php echo intval( $f->id ); ?>" <?php selected( intval( $f->id ), intval( $this->item ) ); ?>>

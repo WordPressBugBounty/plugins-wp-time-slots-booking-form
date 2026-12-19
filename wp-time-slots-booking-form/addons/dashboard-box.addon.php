@@ -100,8 +100,9 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
             $selection = array();            
             foreach($events as $item)
             {        
-                $data = unserialize($item->posted_data);
-                if (!$paidonly || $data['paid'])
+                $data = @unserialize($item->posted_data, array('allowed_classes' => false));
+                if (!is_array($data) || empty($data['apps']) || !is_array($data['apps'])) continue;
+                if (!$paidonly || !empty($data['paid']))
                 {
                     foreach($data["apps"] as $app)                                       
                         if ($app["date"] >= $from && $app["date"] <= $to && ($status == '-1' || $status == $app["cancelled"]) 

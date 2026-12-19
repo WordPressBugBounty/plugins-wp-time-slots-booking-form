@@ -8,12 +8,42 @@ $this->item = intval((isset($_GET["cal"]) ? $_GET["cal"] : 0));
 
 $current_user = wp_get_current_user();
 $current_user_access = current_user_can('manage_options');
+$allowed_users = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false));
+if (!is_array($allowed_users)) {
+    $allowed_users = array();
+}
 
-if ( !is_admin() || (!$current_user_access && !@in_array($current_user->ID, unserialize($this->get_option("cp_user_access",serialize(array()))))))
+// Non-admins must target a specific calendar they are explicitly delegated access to (never cal=0 / All Forms)
+if ( !is_admin() || (!$current_user_access && ($this->item <= 0 || !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true))) )
 {
     echo 'Direct access not allowed.';
     exit;
 }
+
+/**
+ * Defense-in-depth ownership check to prevent cross-calendar IDOR by non-admin delegated users.
+ */
+$wpts_table_messages = $wpdb->prefix . $this->table_messages;
+$wpts_can_modify_booking = function( $booking_id ) use ( $wpdb, $wpts_table_messages, $current_user_access ) {
+    $booking_id = intval( $booking_id );
+    if ( $booking_id <= 0 ) {
+        return false;
+    }
+    if ( $current_user_access ) {
+        return true;
+    }
+    if ( $this->item <= 0 ) {
+        return false;
+    }
+    $matched = $wpdb->get_var(
+        $wpdb->prepare(
+            "SELECT id FROM `{$wpts_table_messages}` WHERE id=%d AND formid=%d",
+            $booking_id,
+            $this->item
+        )
+    );
+    return ! empty( $matched );
+};
 
 if (empty($_GET["p"]))
     $current_page = 0;
@@ -27,20 +57,25 @@ $message = "";
 if (isset($_GET['statusmark']) && $_GET['statusmark'] != '')
 {
     $this->verify_nonce( sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $new_bulk_status = sanitize_text_field($_GET['sbmi']);
     for ($i=0; $i<=$records_per_page; $i++)
     if (isset($_GET['c'.$i]) && $_GET['c'.$i] != '')   
     {
-        $this->update_status( intval($_GET['c'.$i]), sanitize_text_field($_GET['sbmi']) );        
+        $target_id = intval($_GET['c'.$i]);
+        if ( $wpts_can_modify_booking( $target_id ) ) {
+            $this->update_status( $target_id, $new_bulk_status );
+        }
     }
     $message = __('Marked items status updated','wp-time-slots-booking-form');
 }
 else if (isset($_GET['resend']) && $_GET['resend'] != '')
 {
     $this->verify_nonce( sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
-    if (method_exists($this, 'ready_to_go_reservation')) {
-        $this->ready_to_go_reservation( intval($_GET['resend']), '', array(), true);        
+    $target_id = intval($_GET['resend']);
+    if ( $wpts_can_modify_booking( $target_id ) && method_exists($this, 'ready_to_go_reservation') ) {
+        $this->ready_to_go_reservation( $target_id, '', array(), true);        
+        $message = __('Notification emails resent for the booking','wp-time-slots-booking-form');
     }
-    $message = __('Notification emails resent for the booking','wp-time-slots-booking-form');
 }
 else if (isset($_GET['delmark']) && $_GET['delmark'] != '')
 {
@@ -48,53 +83,85 @@ else if (isset($_GET['delmark']) && $_GET['delmark'] != '')
     for ($i=0; $i<=$records_per_page; $i++)
     if (isset($_GET['c'.$i]) && $_GET['c'.$i] != '')   
     {
-        do_action( 'cptslotsb_item_deleted', intval($_GET['c'.$i]) );
-        $wpdb->query( $wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE id=%d', intval($_GET['c'.$i])) );       
+        $target_id = intval($_GET['c'.$i]);
+        if ( $wpts_can_modify_booking( $target_id ) ) {
+            do_action( 'cptslotsb_item_deleted', $target_id );
+            if ( $current_user_access ) {
+                $wpdb->query( $wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE id=%d', $target_id) );
+            } else {
+                $wpdb->query( $wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE id=%d AND formid=%d', $target_id, $this->item) );
+            }
+        }
     }
     $message = __('Marked items deleted','wp-time-slots-booking-form');
 }
 else if (isset($_GET['del']) && $_GET['del'] == 'all')
 {    
     $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
-    if ($this->item == '' || $this->item == '0')
+    if ( ($this->item == '' || $this->item == '0') && $current_user_access )
         $wpdb->query('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'`');           
-    else
+    else if ( $this->item > 0 )
         $wpdb->query($wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE formid=%d', $this->item));           
     $message = __('All items deleted','wp-time-slots-booking-form');  
 } 
 else if (isset($_GET['lu']) && $_GET['lu'] != '')
 {
     $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
-    $myrows = $wpdb->get_results( $wpdb->prepare("SELECT * FROM ".$wpdb->prefix.$this->table_messages." WHERE id=%d", intval($_GET['lu'])) );
-    $params = unserialize($myrows[0]->posted_data);
-    $params["paid"] = sanitize_text_field($_GET["status"]);
-    $params["payment_type"] = __('Manually updated','wp-time-slots-booking-form');  
-    $wpdb->query( $wpdb->prepare('UPDATE `'.$wpdb->prefix.$this->table_messages.'` SET posted_data=%s WHERE id=%d', serialize($params), intval($_GET['lu'])) );
-    $message = __('Item updated','wp-time-slots-booking-form');        
+    $target_id = intval($_GET['lu']);
+    if ( $current_user_access ) {
+        $myrows = $wpdb->get_results( $wpdb->prepare("SELECT * FROM `".$wpdb->prefix.$this->table_messages."` WHERE id=%d", $target_id) );
+    } else {
+        $myrows = $wpdb->get_results( $wpdb->prepare("SELECT * FROM `".$wpdb->prefix.$this->table_messages."` WHERE id=%d AND formid=%d", $target_id, $this->item) );
+    }
+    if ( ! empty( $myrows ) ) {
+        $params = @unserialize($myrows[0]->posted_data, array('allowed_classes' => false));
+        if (!is_array($params)) {
+            $params = array();
+        }
+        $params["paid"] = sanitize_text_field($_GET["status"]);
+        $params["payment_type"] = __('Manually updated','wp-time-slots-booking-form');  
+        if ( $current_user_access ) {
+            $wpdb->query( $wpdb->prepare('UPDATE `'.$wpdb->prefix.$this->table_messages.'` SET posted_data=%s WHERE id=%d', serialize($params), $target_id) );
+        } else {
+            $wpdb->query( $wpdb->prepare('UPDATE `'.$wpdb->prefix.$this->table_messages.'` SET posted_data=%s WHERE id=%d AND formid=%d', serialize($params), $target_id, $this->item) );
+        }
+        $message = __('Item updated','wp-time-slots-booking-form');        
+    }
 }
 else if (isset($_GET['ld']) && $_GET['ld'] != '')
 {
     $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
-    do_action( 'cptslotsb_item_deleted', intval($_GET['ld']) );
-    $wpdb->query( $wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE id=%d', intval($_GET['ld'])) );
-    $message = __('Item deleted','wp-time-slots-booking-form');
+    $target_id = intval($_GET['ld']);
+    if ( $wpts_can_modify_booking( $target_id ) ) {
+        do_action( 'cptslotsb_item_deleted', $target_id );
+        if ( $current_user_access ) {
+            $wpdb->query( $wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE id=%d', $target_id) );
+        } else {
+            $wpdb->query( $wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'` WHERE id=%d AND formid=%d', $target_id, $this->item) );
+        }
+        $message = __('Item deleted','wp-time-slots-booking-form');
+    }
 }
 else if (isset($_GET['an']) && $_GET['an'] != '')
 {
     $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
-    if (isset($this->gdpr) && method_exists($this->gdpr, 'anonymize_booking_by_id')) {
-        $this->gdpr->anonymize_booking_by_id(intval($_GET['an']));
+    $target_id = intval($_GET['an']);
+    if ( $wpts_can_modify_booking( $target_id ) && isset($this->gdpr) && method_exists($this->gdpr, 'anonymize_booking_by_id') ) {
+        $this->gdpr->anonymize_booking_by_id($target_id);
+        $message = __('Booking personal data anonymized','wp-time-slots-booking-form');
     }
-    $message = __('Booking personal data anonymized','wp-time-slots-booking-form');
 }
 else if (isset($_GET['ud']) && $_GET['ud'] != '')
 {
     $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
-    if (isset($_GET["udidx"]))
-        $this->update_status(sanitize_text_field($_GET['ud']), sanitize_text_field($_GET['status']), intval($_GET["udidx"]));
-    else  
-        $this->update_status(intval($_GET['ud']), sanitize_text_field($_GET['status']));
-    $message = __('Status updated','wp-time-slots-booking-form');
+    $target_id = intval($_GET['ud']);
+    if ( $wpts_can_modify_booking( $target_id ) ) {
+        if (isset($_GET["udidx"]))
+            $this->update_status($target_id, sanitize_text_field($_GET['status']), intval($_GET["udidx"]));
+        else  
+            $this->update_status($target_id, sanitize_text_field($_GET['status']));
+        $message = __('Status updated','wp-time-slots-booking-form');
+    }
 }
 
 if ($this->item != 0)
@@ -759,11 +826,16 @@ function do_dexapp_print() {
                 <div class="wpts-filter-field" style="min-width:200px;">
                     <label for="cal"><?php esc_html_e('Calendar / Form', 'wp-time-slots-booking-form'); ?></label>
                     <select id="cal" name="cal" class="selectmh">
+                        <?php if ($current_user_access) : ?>
                         <option value="0">[<?php esc_html_e('All Items','wp-time-slots-booking-form'); ?>]</option>
+                        <?php endif; ?>
                         <?php
-                        $myrows = $wpdb->get_results( "SELECT * FROM ".$wpdb->prefix.$this->table_items ); 
+                        $myrows = $wpdb->get_results( "SELECT id, form_name, cp_user_access FROM ".$wpdb->prefix.$this->table_items ); 
                         foreach ($myrows as $item) {
-                            echo '<option value="'.esc_attr($item->id).'"'.(intval($item->id)==intval($this->item)?" selected":"").'>'.esc_html($item->form_name).'</option>';
+                            $row_access = @unserialize($item->cp_user_access, array('allowed_classes' => false));
+                            if ($current_user_access || (is_array($row_access) && in_array(intval($current_user->ID), array_map('intval', $row_access), true))) {
+                                echo '<option value="'.esc_attr($item->id).'"'.(intval($item->id)==intval($this->item)?" selected":"").'>'.esc_html($item->form_name).'</option>';
+                            }
                         }
                         ?>
                     </select>
@@ -886,7 +958,8 @@ function do_dexapp_print() {
                     <?php endif; ?>
 
                     <?php for ($i=0; $i<$records_per_page; $i++) if (isset($events[$i])) { 
-                        $posted_data = unserialize($events[$i]->posted_data);	
+                        $posted_data = @unserialize($events[$i]->posted_data, array('allowed_classes' => false));
+                        if (!is_array($posted_data)) { $posted_data = array(); }	
                         $cancelled = false;
                         $status = '';
                         if (isset($posted_data["apps"]) && is_array($posted_data["apps"])) {
@@ -932,22 +1005,11 @@ function do_dexapp_print() {
                         <td class="ahbmessage">
                             <div class="ahbmessagemw">
                                 <?php 
-                                $reply_parts = preg_split('/\n--- Replied on (.*?) ---\n/s', trim($events[$i]->data), -1, PREG_SPLIT_DELIM_CAPTURE);
-                                $base_message = isset($reply_parts[0]) ? $reply_parts[0] : $events[$i]->data;
+                                $normalized_raw = str_replace( array( "\r\n", "\r" ), "\n", trim( (string) $events[$i]->data ) );
+                                $reply_parts    = preg_split( '/\n--- Replied on (.*?) ---\n/s', $normalized_raw, -1, PREG_SPLIT_DELIM_CAPTURE );
+                                $base_message   = isset( $reply_parts[0] ) ? trim( (string) $reply_parts[0] ) : $normalized_raw;
 
-                                $data = str_replace("\n","<br />",str_replace('<','&lt;',$base_message));		        	        
-                                if (is_array($posted_data)) {
-                                    foreach ($posted_data as $item => $value) {
-                                        if (strpos($item,"_url") && $value != '' && is_array($value)) {		                
-                                            $data = str_replace($posted_data[str_replace("_url","",$item)],'<a href="'.esc_url($value[0]).'" target="_blank">'.esc_html($posted_data[str_replace("_url","",$item)]).'</a><br />',$data);  		                
-                                        }   
-                                    }
-                                }
-                                $data = str_replace("&lt;img ","<img ", $data);  
-
-                                echo '<div class="ahb-appointment-header">';
-                                $data = str_replace('<br /><br />', '</div><div class="wpts-details-body">',$this->filter_allowed_tags(apply_filters( 'cpappb_booking_orders_item', $data, $posted_data ))); 
-
+                                // Build structured appointment badges first
                                 $appts = "";
                                 if (isset($posted_data["apps"]) && is_array($posted_data["apps"])) {
                                     for($k=0; $k<count($posted_data["apps"]); $k++) {
@@ -969,8 +1031,42 @@ function do_dexapp_print() {
                                     }
                                 }
 
-                                echo $appts.'</div><div style="display:none">'.$data; // phpcs:ignore WordPress.Security.EscapeOutput
-                                echo '</div>';
+                                // Strip only the redundant plain-text "Appointments: prefix when badges are shown
+                                // (replaces legacy hidden-div / <br /><br /> splitting cleanly)
+                                $details_text = $base_message;
+                                if ( $appts !== '' && $details_text !== '' ) {
+                                    if ( strpos( $details_text, "\n\n" ) !== false ) {
+                                        list( $first_block, $rest_block ) = explode( "\n\n", $details_text, 2 );
+                                        if ( preg_match( '/^[^\n]+:\n\s*-\s+/u', $first_block ) ) {
+                                            $details_text = trim( $rest_block );
+                                        }
+                                    } elseif ( preg_match( '/^[^\n]+:\n(?:\s*-\s+[^\n]*(?:\n|$))+/u', $details_text ) ) {
+                                        $details_text = trim( preg_replace( '/^[^\n]+:\n(?:\s*-\s+[^\n]*(?:\n|$))+/u', '', $details_text, 1 ) );
+                                    }
+                                }
+
+                                $data = str_replace( "\n", "<br />", str_replace( '<', '&lt;', $details_text ) );
+                                if (is_array($posted_data)) {
+                                    foreach ($posted_data as $item => $value) {
+                                        if (strpos($item,"_url") && $value != '' && is_array($value)) {
+                                            $base_key = str_replace("_url","",$item);
+                                            if ( ! empty( $posted_data[$base_key] ) && is_string( $posted_data[$base_key] ) ) {
+                                                $data = str_replace($posted_data[$base_key],'<a href="'.esc_url($value[0]).'" target="_blank">'.esc_html($posted_data[$base_key]).'</a><br />',$data);
+                                            }
+                                        }   
+                                    }
+                                }
+                                $data = str_replace("&lt;img ","<img ", $data);
+                                $data = $this->filter_allowed_tags( apply_filters( 'cpappb_booking_orders_item', $data, $posted_data ) );
+                                // Normalize repeated <br> breaks into a single clean break between fields
+                                $data = preg_replace( '/(?:<br\s*\/?>\s*){2,}/i', '<br />', $data );
+
+                                if ( $appts !== '' ) {
+                                    echo '<div class="ahb-appointment-header">' . $appts . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+                                }
+                                if ( trim( (string) $data ) !== '' ) {
+                                    echo '<div class="wpts-details-body">' . $data . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+                                }
 
                                 if (count($reply_parts) > 1) {
                                     for ($r = 1; $r < count($reply_parts); $r += 2) {
@@ -1004,10 +1100,11 @@ function do_dexapp_print() {
                                 <?php $this->render_status_box('sb'.intval($events[$i]->id), $status); ?>
                             </div>
                             <div class="wpts-action-pills">
-                                <?php if (!$is_anonymized && $events[$i]->notifyto != $blocked_indicator) { ?>
+                                <?php $reply_target_email = ($events[$i]->notifyto != $blocked_indicator) ? sanitize_email($events[$i]->notifyto) : ''; ?>
+                                <?php if (!$is_anonymized && is_email($reply_target_email)) { ?>
                                     <a href="javascript:void(0);" class="wpts-mini-action reply-btn"
                                        data-id="<?php echo intval($events[$i]->id); ?>"
-                                       data-email="<?php echo esc_attr($display_email); ?>"
+                                       data-email="<?php echo esc_attr($reply_target_email); ?>"
                                        data-message="<?php echo esc_attr(trim($raw_data)); ?>"
                                        onclick="cp_openReplyModal(this);">
                                         💬 <?php esc_html_e('Reply','wp-time-slots-booking-form'); ?>
@@ -1084,7 +1181,7 @@ $j(function() {
             
             <div class="cptslotsb-modal-field">
                 <label for="cptslotsb-reply-to"><?php esc_html_e('To:','wp-time-slots-booking-form'); ?></label>
-                <input type="email" id="cptslotsb-reply-to" placeholder="customer@example.com" />
+                <input type="email" id="cptslotsb-reply-to" style="background:var(--wpts-bg);color:var(--wpts-text-muted);" readonly />
             </div>
 
             <div class="cptslotsb-modal-field">
@@ -1099,6 +1196,7 @@ $j(function() {
             <div class="cptslotsb-ai-box">
                 <div class="cptslotsb-ai-header">
                     <strong style="color:var(--wpts-text);font-size:13.5px;">✨ <?php esc_html_e('AI Reply Assistant','wp-time-slots-booking-form'); ?></strong>
+                    <?php if ( $current_user_access ) : ?>
                     <label class="cptslotsb-ai-toggle-wrap" for="cptslotsb-ai-toggle">
                         <span id="cptslotsb-ai-toggle-label"><?php echo $ai_reply_enabled ? 'On' : 'Off'; ?></span>
                         <span class="cptslotsb-switch">
@@ -1106,6 +1204,12 @@ $j(function() {
                             <span class="cptslotsb-slider"></span>
                         </span>
                     </label>
+                    <?php else : ?>
+                    <span class="cptslotsb-ai-toggle-wrap" style="cursor:default;">
+                        <input type="checkbox" id="cptslotsb-ai-toggle" <?php checked( $ai_reply_enabled ); ?> style="display:none;" disabled />
+                        <span><?php echo $ai_reply_enabled ? esc_html__( 'Enabled by Admin', 'wp-time-slots-booking-form' ) : esc_html__( 'Disabled by Admin', 'wp-time-slots-booking-form' ); ?></span>
+                    </span>
+                    <?php endif; ?>
                 </div>
 
                 <p class="cptslotsb-ai-notice">
@@ -1265,7 +1369,6 @@ function cp_sendReplyEmail() {
         action: 'cptslotsb_send_reply',
         nonce: '<?php echo esc_js($reply_nonce); ?>',
         message_id: document.getElementById('cptslotsb-reply-msg-id').value,
-        to_email: document.getElementById('cptslotsb-reply-to').value,
         subject: document.getElementById('cptslotsb-reply-subject').value,
         reply_body: document.getElementById('cptslotsb-reply-body').value
     }, function(response) {
