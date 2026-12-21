@@ -1,4 +1,6 @@
-<?php if ( !defined('CP_AUTH_INCLUDE') ) { echo 'Direct access not allowed.'; exit; } 
+<?php 
+
+if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly 
 
 /**
   if (!is_admin()) {
@@ -18,7 +20,7 @@
   $path = ""; 
   
 ?>
-<form class="cpp_form no-prefetch" name="<?php echo esc_attr($this->prefix); ?>_pform<?php echo '_'.esc_attr($this->print_counter); ?>" id="<?php echo esc_attr($this->prefix); ?>_pform<?php echo '_'.esc_attr($this->print_counter); ?>" action="<?php echo esc_attr($path); ?>" method="post" enctype="multipart/form-data" onsubmit="return <?php echo esc_attr($this->prefix); ?>_pform_doValidate<?php echo '_'.esc_attr($this->print_counter); ?>(this);"><input type="hidden" name="cp_pform_psequence" value="<?php echo '_'.esc_attr($this->print_counter); ?>" /><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_pform_process" value="1" /><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_id" value="<?php echo intval($this->item); ?>" /><input type="hidden" name="cp_ref_page" value="<?php esc_attr($this->get_site_url()); ?>" /><input type="hidden" name="form_structure<?php echo '_'.esc_attr($this->print_counter); ?>" id="form_structure<?php echo '_'.esc_attr($this->print_counter); ?>" size="180" value="<?php echo $this->clean_sanitize($raw_form_str); ?>" /><input type="hidden" name="refpage<?php echo '_'.esc_attr($this->print_counter); ?>" id="refpage<?php echo '_'.esc_attr($this->print_counter); ?>" value=""><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_pform_status" value="0" /><?php
+<form class="cpp_form no-prefetch" name="<?php echo esc_attr($this->prefix); ?>_pform<?php echo '_'.esc_attr($this->print_counter); ?>" id="<?php echo esc_attr($this->prefix); ?>_pform<?php echo '_'.esc_attr($this->print_counter); ?>" action="<?php echo esc_attr($path); ?>" method="post" enctype="multipart/form-data" onsubmit="return <?php echo esc_attr($this->prefix); ?>_pform_doValidate<?php echo '_'.esc_attr($this->print_counter); ?>(this);"><input type="hidden" name="cp_pform_psequence" value="<?php echo '_'.esc_attr($this->print_counter); ?>" /><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_pform_process" value="1" /><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_id" value="<?php echo intval($this->item); ?>" /><input type="hidden" name="cp_ref_page" value="<?php echo esc_attr($this->get_site_url()); ?>" /><input type="hidden" name="form_structure<?php echo '_'.esc_attr($this->print_counter); ?>" id="form_structure<?php echo '_'.esc_attr($this->print_counter); ?>" size="180" value="<?php echo $this->clean_sanitize($raw_form_str); ?>" /><input type="hidden" name="refpage<?php echo '_'.esc_attr($this->print_counter); ?>" id="refpage<?php echo '_'.esc_attr($this->print_counter); ?>" value=""><input type="hidden" name="<?php echo esc_attr($this->prefix); ?>_pform_status" value="0" /><?php
 $wpts_cookieless_captcha = ( class_exists( 'CP_TimeSlotsBooking_GDPR' ) && CP_TimeSlotsBooking_GDPR::get_setting( 'captcha_cookieless', '1' ) === '1' );
 if ( $wpts_cookieless_captcha ) {
     echo '<input type="hidden" name="cptslotsb_ctoken" id="cptslotsb_ctoken_' . intval( $this->print_counter ) . '" value="" />';
@@ -123,9 +125,9 @@ if ( $wpts_cookieless_captcha ) {
             }
         };
     }
+    var seq = "<?php echo '_'.intval( $this->print_counter ); ?>";
     <?php if ( $wpts_cookieless_captcha ) : ?>
     var baseSrc = <?php echo wp_json_encode( esc_url_raw( $wpts_captcha_base_url ) ); ?>;
-    var seq = "<?php echo '_'.intval( $this->print_counter ); ?>";
     function wptsGenToken() {
         var arr = new Uint8Array(16);
         if (window.crypto && window.crypto.getRandomValues) {
@@ -149,6 +151,22 @@ if ( $wpts_cookieless_captcha ) {
     };
     window['wptsRefreshCaptcha' + seq]();
     <?php endif; ?>
+    if (window.addEventListener) window.addEventListener('pageshow', function(e) {
+        if (e && e.persisted) {
+            if (typeof window['wptsRefreshCaptcha' + seq] === 'function') {
+                window['wptsRefreshCaptcha' + seq]();
+            } else {
+                var imgs = document.querySelectorAll('img[id="captchaimg' + seq + '"], img.wpts-captcha-img' + seq);
+                for (var m = 0; imgs.length > m; m++) {
+                    var s = imgs[m].getAttribute('src') || '';
+                    if (s) {
+                        s = s.replace(/([?&])t=\d+/g, '$1').replace(/[?&]$/, '');
+                        imgs[m].setAttribute('src', s + (s.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now());
+                    }
+                }
+            }
+        }
+    });
 })();
 </script><!--/noptimize-->
 <?php endif; ?>

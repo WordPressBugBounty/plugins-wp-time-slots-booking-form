@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
 global $wpdb;
 
-$this->item = intval($_GET["cal"]);
+$this->item = isset($_GET["cal"]) ? intval($_GET["cal"]) : 0;
 
 $current_user = wp_get_current_user();
 $current_user_access = current_user_can('manage_options');
@@ -41,21 +41,38 @@ if ($this->get_option('date_format', 'mm/dd/yy') == 'dd/mm/yy')
     $rawto   = str_replace('/','.',$rawto);
 }
 
-$cond = '';
-if (!empty($_GET["search"])) $cond .= " AND (data like '%".esc_sql(sanitize_text_field($_GET["search"]))."%' OR posted_data LIKE '%".esc_sql(sanitize_text_field($_GET["search"]))."%')";
-if ($rawfrom != '')
-{
-    $date_start = date("Y-m-d",strtotime($rawfrom));
-    $cond .= " AND (`time` >= '".esc_sql( $date_start )."')";
+$rep_where  = array( '1=1' );
+$rep_params = array();
+$rep_search = isset( $_GET["search"] ) ? sanitize_text_field( wp_unslash( $_GET["search"] ) ) : '';
+if ( $rep_search !== '' ) {
+    $like_term    = '%' . $wpdb->esc_like( $rep_search ) . '%';
+    $rep_where[]  = '(data LIKE %s OR posted_data LIKE %s)';
+    $rep_params[] = $like_term;
+    $rep_params[] = $like_term;
 }
-if ($rawto != '')
-{
-    $date_end = date("Y-m-d",strtotime($rawto));
-    $cond .= " AND (`time` <= '".esc_sql($date_end)." 23:59:59')";
+if ( $rawfrom !== '' ) {
+    $ts_from = strtotime( $rawfrom );
+    if ( false !== $ts_from ) {
+        $date_start   = date( 'Y-m-d', $ts_from );
+        $rep_where[]  = '`time` >= %s';
+        $rep_params[] = $date_start;
+    }
 }
-if ($this->item != 0) $cond .= " AND formid=".intval($this->item);
+if ( $rawto !== '' ) {
+    $ts_to = strtotime( $rawto );
+    if ( false !== $ts_to ) {
+        $date_end     = date( 'Y-m-d', $ts_to );
+        $rep_where[]  = '`time` <= %s';
+        $rep_params[] = $date_end . ' 23:59:59';
+    }
+}
+if ( $this->item != 0 ) {
+    $rep_where[]  = 'formid = %d';
+    $rep_params[] = intval( $this->item );
+}
 
-$events = $wpdb->get_results( "SELECT ipaddr,time,notifyto,posted_data FROM ".$wpdb->prefix.$this->table_messages." WHERE 1=1 ".$cond." ORDER BY `time` DESC" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+$rep_sql = "SELECT ipaddr,time,notifyto,posted_data FROM `{$wpdb->prefix}{$this->table_messages}` WHERE " . implode( ' AND ', $rep_where ) . ' ORDER BY `time` DESC';
+$events  = $wpdb->get_results( ! empty( $rep_params ) ? $wpdb->prepare( $rep_sql, $rep_params ) : $rep_sql );
 $total_submissions = count($events);
 
 // General initialization
@@ -490,7 +507,7 @@ $has_active_filters = (!empty($_GET["search"]) || !empty($_GET["dfrom"]) || !emp
                                 $this->setId($saveditem);
                                 if (!is_array($options))
                                     $options = array();        
-                                if ($current_user_access || @in_array($current_user->ID, $options))
+                                if ($current_user_access || in_array(intval($current_user->ID), array_map('intval', $options), true))
                                     echo '<option value="'.intval($item->id).'"'.(intval($item->id)==intval($this->item)?" selected":"").'>'.esc_html($item->form_name).'</option>';
                             }
                             ?>

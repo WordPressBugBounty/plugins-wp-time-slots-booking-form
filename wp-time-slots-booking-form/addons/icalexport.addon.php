@@ -24,35 +24,52 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
 		{
 			global $wpdb, $cp_tslotsb_plugin;
 
+            $form_id = intval( $form_id );
+
             $cp_tslotsb_plugin->add_field_verify ($wpdb->prefix.$this->form_table, 'attachical');
             $cp_tslotsb_plugin->add_field_verify ($wpdb->prefix.$this->form_table, 'base_summary');
             $cp_tslotsb_plugin->add_field_verify ($wpdb->prefix.$this->form_table, 'base_description');
             $cp_tslotsb_plugin->add_field_verify ($wpdb->prefix.$this->form_table, 'default_duration');
 
 			// Insertion in database
+			$can_edit_cal = method_exists( $cp_tslotsb_plugin, 'check_current_user_settings_access' )
+				? $cp_tslotsb_plugin->check_current_user_settings_access( $form_id )
+				: $cp_tslotsb_plugin->check_current_user_access( $form_id );
 			if (
+				isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] &&
 				isset( $_POST['cptslotsb_icalexport_id'], $_POST['anonce'] ) &&
-				$cp_tslotsb_plugin->check_current_user_access( $form_id )
+				$form_id > 0 &&
+				$can_edit_cal
 			) {
 				$anonce = sanitize_text_field( wp_unslash( $_POST['anonce'] ) );
-				if (
-					wp_verify_nonce( $anonce, 'cptslotsb_actions_admin' ) ||
-					wp_verify_nonce( $anonce, 'cptslotsb_actions_admin_' . intval( $form_id ) )
-				) {
-					$wpdb->delete( $wpdb->prefix.$this->form_table, array( 'formid' => $form_id ), array( '%d' ) );
+				if ( wp_verify_nonce( $anonce, 'cptslotsb_actions_admin_' . $form_id ) ) {
+					$raw_observe = isset( $_POST['observe_day_light'] ) ? sanitize_text_field( wp_unslash( $_POST['observe_day_light'] ) ) : 'true';
+					$observe_dst = in_array( $raw_observe, array( 'true', 'false' ), true ) ? $raw_observe : 'true';
+
+					$raw_zone    = isset( $_POST['ical_daylight_zone'] ) ? sanitize_text_field( wp_unslash( $_POST['ical_daylight_zone'] ) ) : 'EUROPE';
+					$dst_zone    = in_array( $raw_zone, array( 'EUROPE', 'USA' ), true ) ? $raw_zone : 'EUROPE';
+
+					$raw_tz      = isset( $_POST['cal_time_zone_modify'] ) ? sanitize_text_field( wp_unslash( $_POST['cal_time_zone_modify'] ) ) : '';
+					$tz_modify   = ( $raw_tz !== '' && preg_match( '/^[+-]?\d{1,2}\s+hours$/', $raw_tz ) ) ? $raw_tz : '';
+
+					$raw_attach  = isset( $_POST['attachical'] ) ? sanitize_text_field( wp_unslash( $_POST['attachical'] ) ) : '0';
+					$attachical  = in_array( $raw_attach, array( '0', '1', '2' ), true ) ? $raw_attach : '0';
+
+					$raw_dur     = isset( $_POST['ical_default_duration'] ) ? absint( wp_unslash( $_POST['ical_default_duration'] ) ) : $this->default_duration;
+					$duration    = ( $raw_dur > 0 ) ? (string) $raw_dur : (string) $this->default_duration;
+
+					$wpdb->delete( $wpdb->prefix . $this->form_table, array( 'formid' => $form_id ), array( '%d' ) );
 					$wpdb->insert(
-									$wpdb->prefix.$this->form_table,
+									$wpdb->prefix . $this->form_table,
 									array(
-										'formid' => $form_id,
-
-										'observe_day_light'	 => isset( $_POST['observe_day_light'] ) ? sanitize_text_field( wp_unslash( $_POST['observe_day_light'] ) ) : 'true',
-										'ical_daylight_zone'	 => isset( $_POST['ical_daylight_zone'] ) ? sanitize_text_field( wp_unslash( $_POST['ical_daylight_zone'] ) ) : 'EUROPE',
-										'cal_time_zone_modify'	 => isset( $_POST['cal_time_zone_modify'] ) ? sanitize_text_field( wp_unslash( $_POST['cal_time_zone_modify'] ) ) : '',
-										'attachical'	 => isset( $_POST['attachical'] ) ? sanitize_text_field( wp_unslash( $_POST['attachical'] ) ) : '0',
-										'base_summary'	 => isset( $_POST['base_summary'] ) ? $cp_tslotsb_plugin->clean_sanitize( wp_unslash( $_POST['base_summary'] ) ) : '',
-										'base_description'	 => isset( $_POST['base_description'] ) ? $cp_tslotsb_plugin->clean_sanitize( wp_unslash( $_POST['base_description'] ) ) : '',
-										'default_duration'	 => isset( $_POST['ical_default_duration'] ) ? sanitize_text_field( wp_unslash( $_POST['ical_default_duration'] ) ) : (string) $this->default_duration,
-
+										'formid'               => $form_id,
+										'observe_day_light'    => $observe_dst,
+										'ical_daylight_zone'   => $dst_zone,
+										'cal_time_zone_modify' => $tz_modify,
+										'attachical'           => $attachical,
+										'base_summary'         => isset( $_POST['base_summary'] ) ? $cp_tslotsb_plugin->clean_sanitize( wp_unslash( $_POST['base_summary'] ) ) : '',
+										'base_description'     => isset( $_POST['base_description'] ) ? $cp_tslotsb_plugin->clean_sanitize( wp_unslash( $_POST['base_description'] ) ) : '',
+										'default_duration'     => $duration,
 									),
 									array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 								);
@@ -85,7 +102,7 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
 
 			?>
 			<div id="metabox_basic_settings" class="postbox" >
-				<h3 class='hndle' style="padding:5px;"><span><?php print $this->name; ?></span></h3>
+				<h3 class='hndle' style="padding:5px;"><span><?php echo esc_html( $this->name ); ?></span></h3>
 				<div class="inside">
 				   <input type="hidden" name="cptslotsb_icalexport_id" value="1" />
                    iCal link:
@@ -177,11 +194,11 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
             // Check if the plugin is active
 			if( !$this->addon_is_active() ) return;
 
-			add_action( 'init', array( &$this, 'pp_iCalExport_update_status' ), 10, 1 );
+			add_action( 'init', array( $this, 'pp_iCalExport_update_status' ), 10, 1 );
 
-            add_filter( 'cptslotsb_email_attachments', array( &$this, 'attach_ical_file' ), 10, 3 );
+            add_filter( 'cptslotsb_email_attachments', array( $this, 'attach_ical_file' ), 10, 3 );
 
-            add_action( 'shutdown', array( &$this, 'cleanup_temp_files' ) );
+            add_action( 'shutdown', array( $this, 'cleanup_temp_files' ) );
 
             $this->update_database();
 
@@ -232,28 +249,19 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
         private function getiCalLink($form_id)
         {
             global $cp_tslotsb_plugin;
+            $form_id = intval( $form_id );
             return $cp_tslotsb_plugin->get_site_url()."?cptslotsb_app=calfeed&id=".$form_id."&verify=".substr(md5($form_id.get_option('CPAHB_PASSCODE',"")),0,10);
         }
 
-		/**
-		 * mark the item as paid
-		 */
-		private function _log($adarray = array())
-		{
-			$h = fopen( __DIR__.'/logs.txt', 'a' );
-			$log = "";
-			foreach( $_REQUEST as $KEY => $VAL )
-			{
-				$log .= $KEY.": ".$VAL."\n";
-			}
-			foreach( $adarray as $KEY => $VAL )
-			{
-				$log .= $KEY.": ".$VAL."\n";
-			}
-			$log .= "================================================\n";
-			fwrite( $h, $log );
-			fclose( $h );
-		}
+        private function get_safe_site_host()
+        {
+            $host = wp_parse_url( home_url(), PHP_URL_HOST );
+            if ( ! is_string( $host ) || $host === '' ) {
+                $host = isset( $_SERVER['SERVER_NAME'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_NAME'] ) ) : 'localhost';
+            }
+            $host = preg_replace( '/[^A-Za-z0-9\.\-]/', '', $host );
+            return ( $host !== '' ) ? $host : 'localhost';
+        }
 
 		public function pp_iCalExport_update_status( )
 		{
@@ -262,10 +270,11 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
             if (!isset($_GET["cptslotsb_app"]) || $_GET["cptslotsb_app"] != 'calfeed')
                 return;
 
+            $passcode = (string) get_option( 'CPAHB_PASSCODE', '' );
             $feed_id  = isset( $_GET['id'] ) ? intval( $_GET['id'] ) : 0;
             $verify   = isset( $_GET['verify'] ) ? sanitize_text_field( wp_unslash( $_GET['verify'] ) ) : '';
-            $expected = substr( md5( $feed_id . get_option( 'CPAHB_PASSCODE', '' ) ), 0, 10 );
-            if ( isset( $_GET['id'], $_GET['verify'] ) && hash_equals( $expected, $verify ) )
+            $expected = substr( md5( $feed_id . $passcode ), 0, 10 );
+            if ( $passcode !== '' && isset( $_GET['id'], $_GET['verify'] ) && hash_equals( $expected, $verify ) )
                 $this->export_iCal( $feed_id );
             else
                 echo 'Access denied - verify value is not correct.';
@@ -302,7 +311,22 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
             $from = date("Y-m-d",strtotime($date_from));
             $to = date("Y-m-d",strtotime($date_to));
 
-            $rows = $wpdb->get_results( $wpdb->prepare("SELECT id,time,notifyto,posted_data,data,ipaddr FROM ".$wpdb->prefix.$cp_tslotsb_plugin->table_messages." WHERE ".($form_id?'formid='.intval($form_id).' AND ':'')."time<=%s ORDER BY time DESC LIMIT 0,1000", $to) );
+            if ( intval( $form_id ) > 0 ) {
+                $rows = $wpdb->get_results(
+                    $wpdb->prepare(
+                        "SELECT id,time,notifyto,posted_data,data,ipaddr FROM `{$wpdb->prefix}{$cp_tslotsb_plugin->table_messages}` WHERE formid = %d AND time <= %s ORDER BY time DESC LIMIT 0,1000",
+                        intval( $form_id ),
+                        $to
+                    )
+                );
+            } else {
+                $rows = $wpdb->get_results(
+                    $wpdb->prepare(
+                        "SELECT id,time,notifyto,posted_data,data,ipaddr FROM `{$wpdb->prefix}{$cp_tslotsb_plugin->table_messages}` WHERE time <= %s ORDER BY time DESC LIMIT 0,1000",
+                        $to
+                    )
+                );
+            }
 
             foreach($rows as $item)
                 if ($item->ipaddr != 'remote-ical-file')
@@ -349,20 +373,21 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
                                 $base_description = str_replace('%'.$itemgt.'%', $val_str, $base_description);
                             }
 
-                            $base_summary = str_replace("<br>",'\n',str_replace("<br />",'\n',str_replace("\r",'',str_replace("\n",'\n',$base_summary)) ));
-                            $base_description = str_replace("<br>",'\n',str_replace("<br />",'\n',str_replace("\r",'',str_replace("\n",'\n',$base_description)) ));
+                            $base_summary = str_replace( array( "<br>", "<br />", "\r", "\n" ), array( '\n', '\n', '', '\n' ), wp_strip_all_tags( $base_summary ) );
+                            $base_description = str_replace( array( "<br>", "<br />", "\r", "\n" ), array( '\n', '\n', '', '\n' ), wp_strip_all_tags( $base_description ) );
+                            $site_host = $this->get_safe_site_host();
 
                             echo "BEGIN:VEVENT\n";
                             echo "DTSTART:".gmdate("Ymd",strtotime($datetime." ".$icalSettings[0]->cal_time_zone_modify))."T".gmdate("His",strtotime($datetime." ".$icalSettings[0]->cal_time_zone_modify))."Z\n";
                             echo "DTEND:".gmdate("Ymd",strtotime($datetime." ".$icalSettings[0]->cal_time_zone_modify.$duration))."T".gmdate("His",strtotime($datetime." ".$icalSettings[0]->cal_time_zone_modify.$duration))."Z\n";
                             echo "DTSTAMP:".gmdate("Ymd",$submissiontime)."T".gmdate("His",$submissiontime)."Z\n";
-                            echo "UID:uid".intval($item->id).'_'.intval($ct)."@".esc_html($_SERVER["SERVER_NAME"])."\n";
-                            echo "DESCRIPTION:".wp_kses_data($base_description)."\n";
+                            echo "UID:uid".intval($item->id).'_'.intval($ct)."@".$site_host."\n";
+                            echo "DESCRIPTION:".$base_description."\n";
                             echo "LAST-MODIFIED:".gmdate("Ymd",$submissiontime)."T".gmdate("His",$submissiontime)."Z\n";
                             echo "LOCATION:\n";
                             echo "SEQUENCE:0\n";
                             echo "STATUS:CONFIRMED\n";
-                            echo "SUMMARY:Booking for ".wp_kses_data($base_summary)."\n";
+                            echo "SUMMARY:Booking for ".$base_summary."\n";
                             echo "TRANSP:OPAQUE\n";
                             echo "END:VEVENT\n";
                         }
@@ -439,8 +464,8 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
                     $base_description = str_replace("<br>",'\n',str_replace("<br />",'\n',str_replace("\r",'',str_replace("\n",'\n',wp_strip_all_tags($base_description))) ));
 
                     $item_num    = isset( $params["itemnumber"] ) ? intval( $params["itemnumber"] ) : 0;
-                    $server_name = isset( $_SERVER["SERVER_NAME"] ) ? sanitize_text_field( wp_unslash( $_SERVER["SERVER_NAME"] ) ) : '';
-                    $http_host   = isset( $_SERVER["HTTP_HOST"] ) ? str_replace( array( '"', "\r", "\n" ), '', sanitize_text_field( wp_unslash( $_SERVER["HTTP_HOST"] ) ) ) : '';
+                    $server_name = $this->get_safe_site_host();
+                    $http_host   = $server_name;
                     $from_email  = sanitize_email( $cp_tslotsb_plugin->get_option('fp_from_email') );
 
                     $buffer  = "BEGIN:VCALENDAR\n";
@@ -465,9 +490,15 @@ if( !class_exists( 'cptslotsb_iCalExport' ) )
 
                     $buffer .= 'END:VCALENDAR';
 
-                    try {
-                        $rand_token = bin2hex( random_bytes( 16 ) );
-                    } catch ( Exception $e ) {
+                    $rand_token = '';
+                    if ( function_exists( 'random_bytes' ) ) {
+                        try {
+                            $rand_token = bin2hex( random_bytes( 16 ) );
+                        } catch ( Exception $e ) {
+                            $rand_token = '';
+                        }
+                    }
+                    if ( $rand_token === '' ) {
                         $rand_token = strtolower( wp_generate_password( 32, false, false ) );
                     }
 

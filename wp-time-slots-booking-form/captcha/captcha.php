@@ -51,7 +51,7 @@ function cpcff_similarColors($c1, $c2)
 $wpts_is_admin_preview   = ( ! empty( $_GET['preview'] ) && is_user_logged_in() );
 $wpts_cookieless_captcha = ( class_exists( 'CP_TimeSlotsBooking_GDPR' ) && CP_TimeSlotsBooking_GDPR::get_setting( 'captcha_cookieless', '1' ) === '1' );
 $ctoken                  = isset( $_GET['ctoken'] ) ? sanitize_text_field( wp_unslash( $_GET['ctoken'] ) ) : '';
-$use_cookieless          = ( $wpts_cookieless_captcha && isset( $_GET['ctoken'] ) );
+$use_cookieless          = $wpts_cookieless_captcha;
 
 if ( ! $wpts_is_admin_preview ) {
     if ( $use_cookieless ) {
@@ -66,17 +66,10 @@ if ( ! $wpts_is_admin_preview ) {
     }
 }
 
-function cpcff_make_seed() {
-    list($usec, $sec) = explode(' ', microtime());
-    return (float) $sec + ((float) $usec * 100000);
-}
-mt_srand(cpcff_make_seed());
-$randval = mt_rand();
-
 $str = "";
 $length = 0;
 for ($i = 0; $i < $letter_count; $i++) {
-    $str .= chr(mt_rand(97, 122))." ";
+    $str .= chr( wp_rand( 97, 122 ) ) . " ";
 }
 $clean_code = strtolower( str_replace( " ", "", $str ) );
 
@@ -84,11 +77,22 @@ if ( ! $wpts_is_admin_preview ) {
     if ( $use_cookieless ) {
         set_transient( 'wpts_cap_' . $ctoken, wp_hash( $clean_code ), 1800 );
     } else {
-        $_SESSION['rand_code'.sanitize_key($_GET["ps"])] = $clean_code;
+        $ps_key = sanitize_key( $_GET["ps"] );
+        $_SESSION[ 'rand_code' . $ps_key ] = $clean_code;
 
-        $uidt = uniqid();
-        set_transient( "cpeople-captcha-".$uidt, $clean_code, 1800 );
-        setCookie('rand_code'.sanitize_key($_GET["ps"]), $uidt, time()+36000, "/");
+        $uidt = '';
+        if ( function_exists( 'random_bytes' ) ) {
+            try {
+                $uidt = bin2hex( random_bytes( 16 ) );
+            } catch ( Exception $e ) {
+                $uidt = '';
+            }
+        }
+        if ( $uidt === '' ) {
+            $uidt = strtolower( wp_generate_password( 32, false, false ) );
+        }
+        set_transient( 'cpeople-captcha-' . $uidt, $clean_code, 1800 );
+        setcookie( 'rand_code' . $ps_key, $uidt, time() + 36000, '/', '', is_ssl(), true );
     }
 }
 
@@ -107,7 +111,7 @@ if ($random_text_color)
 {
   do 
   {
-     $selcolor = mt_rand(0,256*256*256);
+     $selcolor = wp_rand( 0, 16777215 );
   } while ( cpcff_similarColors(cpcff_decodeColor($selcolor), $bcolor) );
   $tcolor = cpcff_decodeColor($selcolor);
 }    
@@ -149,15 +153,18 @@ $totalChars = count($charArray);
 $cellWidth = $availableWidth / $totalChars;
 
 // 2. Decorative Background Noise
+$safe_min_size = min( $min_size, $max_size );
+$safe_max_size = max( $min_size, $max_size );
+$safe_nlen     = max( 1, $noiselength );
 for ($i = 0; $i < 6; $i++) {
-    $shapeAlpha = imagecolorallocatealpha($image, rand(220, 245), rand(220, 245), rand(220, 245), 90);
-    imagefilledellipse($image, rand(0, $imgX), rand(0, $imgY), rand(20, $imgX), rand(20, $imgY), $shapeAlpha);
+    $shapeAlpha = imagecolorallocatealpha($image, wp_rand(220, 245), wp_rand(220, 245), wp_rand(220, 245), 90);
+    imagefilledellipse($image, wp_rand(0, max(0, $imgX)), wp_rand(0, max(0, $imgY)), wp_rand(min(20, max(1, $imgX)), max(1, $imgX)), wp_rand(min(20, max(1, $imgY)), max(1, $imgY)), $shapeAlpha);
 }
 
 // 3. Render Characters with Safe Positioning
 foreach ($charArray as $i => $char) {
-    $fontSize = rand($min_size, $max_size);
-    $angle = rand(-10, 10);
+    $fontSize = wp_rand($safe_min_size, $safe_max_size);
+    $angle = wp_rand(-10, 10);
     
     $bbox = imagettfbbox($fontSize, $angle, $font, $char);
     
@@ -169,20 +176,20 @@ foreach ($charArray as $i => $char) {
     $x = $leftPadding + ($i * $cellWidth) + ($cellWidth - $charWidth) / 2;
     
     // Y = Centered vertically with a slight random jitter for modern feel
-    $y = ($imgY / 2) + ($charHeight / 2) - rand(-2, 2);
+    $y = ($imgY / 2) + ($charHeight / 2) - wp_rand(-2, 2);
 
-    $textColor = imagecolorallocatealpha($image, rand(40, 70), rand(40, 70), rand(80, 110), 0);
+    $textColor = imagecolorallocatealpha($image, wp_rand(40, 70), wp_rand(40, 70), wp_rand(80, 110), 0);
     
     imagettftext($image, $fontSize, $angle, $x, $y, $textColor, $font, $char);
 }
 
 // 4. Fine Grain Noise
 for ($i = 0; $i < $noise; $i++) {
-    $noiseColor = imagecolorallocatealpha($image, 80, 80, 80, rand(90, 110));
-    $x1 = rand(0, $imgX);
-    $y1 = rand(0, $imgY);
+    $noiseColor = imagecolorallocatealpha($image, 80, 80, 80, wp_rand(90, 110));
+    $x1 = wp_rand(0, max(0, $imgX));
+    $y1 = wp_rand(0, max(0, $imgY));
     // Using noiselength to define the sprawl of the noise dots/lines
-    imageline($image, $x1, $y1, $x1 + rand(1, $noiselength), $y1 + rand(1, $noiselength), $noiseColor);
+    imageline($image, $x1, $y1, $x1 + wp_rand(1, $safe_nlen), $y1 + wp_rand(1, $safe_nlen), $noiseColor);
 }
 
 // 5. Border and Output

@@ -4,12 +4,16 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
 global $wpdb;
 
-$this->item = intval($_GET["cal"]);
+$this->item = isset($_GET["cal"]) ? intval($_GET["cal"]) : 0;
 
 $current_user = wp_get_current_user();
 $current_user_access = current_user_can('manage_options');
+$allowed_users = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false));
+if (!is_array($allowed_users)) {
+    $allowed_users = array();
+}
 
-if ( !is_admin() || (!$current_user_access && !@in_array($current_user->ID, unserialize($this->get_option("cp_user_access","")))))
+if ( !is_admin() || (!$current_user_access && ($this->item <= 0 || !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true))) )
 {
     echo 'Direct access not allowed.';
     exit;
@@ -334,11 +338,17 @@ $has_active_filters = (!empty($_GET["dfrom"]) || !empty($_GET["dto"]) || !empty(
                         <div class="wpts-filter-field" style="min-width:170px;">
                             <label for="cal"><?php esc_html_e('Calendar / Item', 'wp-time-slots-booking-form'); ?></label>
                             <select id="cal" name="cal">
+                                <?php if ($current_user_access) : ?>
                                 <option value="0"><?php esc_html_e('[All Items]', 'wp-time-slots-booking-form'); ?></option>
+                                <?php endif; ?>
                                 <?php
-                                $myrows = $wpdb->get_results( "SELECT * FROM ".$wpdb->prefix.$this->table_items );                                                                     
-                                foreach ($myrows as $item)  
-                                    echo '<option value="'.esc_attr($item->id).'"'.(intval($item->id)==intval($this->item)?" selected":"").'>'.esc_html($item->form_name).'</option>'; 
+                                $myrows = $wpdb->get_results( "SELECT id, form_name, cp_user_access FROM " . $wpdb->prefix . $this->table_items );                                                                     
+                                foreach ($myrows as $item) {
+                                    $row_access = @unserialize($item->cp_user_access, array('allowed_classes' => false));
+                                    if ($current_user_access || (is_array($row_access) && in_array(intval($current_user->ID), array_map('intval', $row_access), true))) {
+                                        echo '<option value="'.esc_attr($item->id).'"'.(intval($item->id)==intval($this->item)?" selected":"").'>'.esc_html($item->form_name).'</option>';
+                                    }
+                                }
                                 ?>
                             </select>
                         </div>
@@ -438,7 +448,7 @@ $has_active_filters = (!empty($_GET["dfrom"]) || !empty($_GET["dto"]) || !empty(
 
             <div class="wpts-card-body">
                 <script type="text/javascript">
-                var pathCalendar = "<?php echo $this->get_site_url( true ); ?>/?cp_slots_action=mv&formid=<?php echo intval($this->item); ?>";
+                var pathCalendar = <?php echo wp_json_encode( esc_url_raw( $this->get_site_url( true ) . "/?cp_slots_action=mv&formid=" . intval( $this->item ) ) ); ?>;
                 var dc_subjects = "";var dc_locations = "";
                 initMultiViewCal("cal<?php echo intval($this->item); ?>", <?php echo intval($this->item); ?>,
                 {viewDay:true,

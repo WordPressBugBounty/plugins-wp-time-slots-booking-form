@@ -1,5 +1,7 @@
 <?php
 
+if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
+
 if (!class_exists('CP_WPTimeSlotsBK_Elementor'))
 {    
     class CP_WPTimeSlotsBK_Elementor {

@@ -1,5 +1,7 @@
 <?php
 
+if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
+
 class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
     private $menu_parameter = 'cp_timeslotsbooking';
@@ -54,7 +56,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         global $wpdb;
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
 
-        $results = $wpdb->get_results("SHOW TABLES LIKE '".$wpdb->prefix.$this->table_messages."'");
+        $results = $wpdb->get_results( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->esc_like( $wpdb->prefix . $this->table_messages ) ) );
         if (!count($results))
         {
             $sql = "CREATE TABLE ".$wpdb->prefix.$this->table_messages." (
@@ -71,7 +73,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             $wpdb->query($sql);
         }
 
-        $results = $wpdb->get_results("SHOW TABLES LIKE '".$wpdb->prefix.$this->table_items."'");
+        $results = $wpdb->get_results( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->esc_like( $wpdb->prefix . $this->table_items ) ) );
         if (!count($results))
         {
             $sql = "CREATE TABLE ".$wpdb->prefix.$this->table_items." (
@@ -420,9 +422,20 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
         // pre-select time-slots
         $selection = array();
-        $rows = $wpdb->get_results( $wpdb->prepare("SELECT notifyto,posted_data,data FROM ".$wpdb->prefix.$this->table_messages." WHERE ".($calendar?'formid='.intval($calendar).' AND ':'')
-        .($searchfor?'posted_data like \'%'.esc_sql($searchfor).'%\' AND ':'')
-        ."time<=%s ORDER BY time DESC LIMIT 0,1000", date("Y-m-d",strtotime($to." +1 day" ))) );
+        $list_where  = array();
+        $list_params = array();
+        if ( intval( $calendar ) > 0 ) {
+            $list_where[]  = 'formid = %d';
+            $list_params[] = intval( $calendar );
+        }
+        if ( $searchfor !== '' ) {
+            $list_where[]  = 'posted_data LIKE %s';
+            $list_params[] = '%' . $wpdb->esc_like( $searchfor ) . '%';
+        }
+        $list_where[]  = 'time <= %s';
+        $list_params[] = date( 'Y-m-d', strtotime( $to . ' +1 day' ) );
+        $list_sql      = "SELECT notifyto,posted_data,data FROM `{$wpdb->prefix}{$this->table_messages}` WHERE " . implode( ' AND ', $list_where ) . ' ORDER BY time DESC LIMIT 0,1000';
+        $rows          = $wpdb->get_results( $wpdb->prepare( $list_sql, $list_params ) );
         foreach($rows as $item)
         {
             $data = @unserialize($item->posted_data, array('allowed_classes' => false));
@@ -817,7 +830,8 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         	}
             
             if (get_option('WPTS_CUSTOM_CSS_'.$this->getId().$form_template) != '') {
-                echo '<style class="wpts_inlinecss_'.$this->getId().'">'.$this->clean_sanitize(get_option('WPTS_CUSTOM_CSS_'.$this->getId().$form_template)).'</style>'; // phpcs:ignore WordPress.Security.EscapeOutput
+                $safe_inline_css = preg_replace( '/<\/style/i', '', $this->clean_sanitize( get_option( 'WPTS_CUSTOM_CSS_' . $this->getId() . $form_template ) ) );
+                echo '<style class="wpts_inlinecss_' . intval( $this->getId() ) . '">' . $safe_inline_css . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput
             }                
         }
 
@@ -854,8 +868,8 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
     public function admin_menu() {
         add_options_page($this->plugin_name.' '.__('Options','wp-time-slots-booking-form'), $this->plugin_name, 'manage_options', $this->menu_parameter, array($this, 'settings_page') );
         add_menu_page( $this->plugin_name.' '.__('Options','wp-time-slots-booking-form'), $this->plugin_name, 'read', $this->menu_parameter, array($this, 'settings_page') );
-        add_submenu_page( $this->menu_parameter, __('General Settings','wp-time-slots-booking-form'), __('General Settings','wp-time-slots-booking-form'), 'edit_pages', $this->menu_parameter."_settings", array($this, 'settings_page') );
-        add_submenu_page( $this->menu_parameter, __('Add Ons','wp-time-slots-booking-form'), __('Add Ons','wp-time-slots-booking-form'), 'edit_pages', $this->menu_parameter."_addons", array($this, 'settings_page') );
+        add_submenu_page( $this->menu_parameter, __('General Settings','wp-time-slots-booking-form'), __('General Settings','wp-time-slots-booking-form'), 'manage_options', $this->menu_parameter."_settings", array($this, 'settings_page') );
+        add_submenu_page( $this->menu_parameter, __('Add Ons','wp-time-slots-booking-form'), __('Add Ons','wp-time-slots-booking-form'), 'manage_options', $this->menu_parameter."_addons", array($this, 'settings_page') );
         add_submenu_page( $this->menu_parameter, __('Styles Editor' ,'wp-time-slots-booking-form'), __('Styles Editor' ,'wp-time-slots-booking-form').
          ' <span class="apphourbk-new-feature-label">'.
          __('New' ,'wp-time-slots-booking-form').'</span>'
@@ -1044,7 +1058,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
 
     function insert_adminScripts($hook) {
-        $ver = defined('CP_TSLOTSBOOK_VERSION') ? CP_TSLOTSBOOK_VERSION : '1.2.68';
+        $ver = defined('CP_TSLOTSBOOK_VERSION') ? CP_TSLOTSBOOK_VERSION : '1.2.69';
 
         // Kept global intentionally so the "New" badge on the Styles Editor submenu renders across wp-admin.
         wp_enqueue_style('wpts-genstyle', plugins_url('/css/genstyle.css', __FILE__), array(), $ver);
@@ -1855,6 +1869,26 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
         return is_array($allowed_users) && in_array(intval($current_user->ID), array_map('intval', $allowed_users), true);
     }
+
+
+    function check_current_user_settings_access($calid = '')
+    {
+        if ( current_user_can('manage_options') ) {
+            return true;
+        }
+
+        $calid = intval($calid);
+        if ( $calid <= 0 || ! $this->check_current_user_access($calid) ) {
+            return false;
+        }
+
+        $saved_id = $this->item;
+        $this->setId($calid);
+        $can_edit_settings = ( $this->get_option('cp_user_access_settings', '') === 'true' );
+        $this->setId($saved_id);
+
+        return $can_edit_settings;
+    }
     
 
     function data_management() {
@@ -1961,7 +1995,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             $cal_id  = intval($this->get_param("cal"));
             $post_id = isset($_POST[$this->prefix.'_id']) ? intval($_POST[$this->prefix.'_id']) : $cal_id;
 
-            if ($cal_id <= 0 || $cal_id !== $post_id || !$this->check_current_user_access($cal_id)) {
+            if ($cal_id <= 0 || $cal_id !== $post_id || !$this->check_current_user_settings_access($cal_id)) {
                 wp_die( esc_html__( 'Direct access not allowed.', 'wp-time-slots-booking-form' ), 403 );
             }
 
@@ -1970,7 +2004,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         }
 
 
-        if ( 'POST' == $_SERVER['REQUEST_METHOD'] && isset( $_POST['CP_WPTSLOTSBK_post_edition'] ) && current_user_can('edit_pages') && is_admin() )
+        if ( 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST['CP_WPTSLOTSBK_post_edition'] ) && current_user_can('manage_options') && is_admin() )
         {
             $this->save_edition();
             return;
@@ -1990,24 +2024,33 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             $sequence = sanitize_key( $_POST['cp_pform_psequence'] );
         }
 
-        $captcha_enabled    = ( ! is_admin() && $this->get_option('cv_enable_captcha', CP_TSLOTSBOOK_DEFAULT_cv_enable_captcha) != 'false' && $this->get_option('cv_enable_captcha', CP_TSLOTSBOOK_DEFAULT_cv_enable_captcha) != false );
-        $cookieless_captcha = ( class_exists( 'CP_TimeSlotsBooking_GDPR' ) && CP_TimeSlotsBooking_GDPR::get_setting( 'captcha_cookieless', '1' ) === '1' );
-        $use_cookieless     = ( $cookieless_captcha && isset( $_REQUEST['cptslotsb_ctoken'] ) );
+        $is_real_post                = ( 'POST' === $_SERVER['REQUEST_METHOD'] && isset( $_POST[ $this->prefix . '_pform_process' ] ) );
+        $is_authorized_admin_booking = ( is_admin() && ( ! function_exists( 'wp_doing_ajax' ) || ! wp_doing_ajax() ) && is_user_logged_in() && $this->check_current_user_access( $this->item ) );
+        $captcha_enabled             = ( ! $is_authorized_admin_booking && $this->get_option('cv_enable_captcha', CP_TSLOTSBOOK_DEFAULT_cv_enable_captcha) != 'false' && $this->get_option('cv_enable_captcha', CP_TSLOTSBOOK_DEFAULT_cv_enable_captcha) != false );
+        $cookieless_captcha          = ( class_exists( 'CP_TimeSlotsBooking_GDPR' ) && CP_TimeSlotsBooking_GDPR::get_setting( 'captcha_cookieless', '1' ) === '1' );
+        $use_cookieless              = $cookieless_captcha;
 
-        $captcha_valid = true;
+        $captcha_valid        = true;
+        $validated_ctoken     = '';
+        $validated_cookie_key = '';
+
         if ( $captcha_enabled ) {
             $submitted_code = strtolower( trim( (string) $this->get_param( 'hdcaptcha_' . $this->prefix . '_post' ) ) );
+            $captcha_valid  = false;
 
             if ( $use_cookieless ) {
-                $ctoken        = isset( $_REQUEST['cptslotsb_ctoken'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['cptslotsb_ctoken'] ) ) : '';
-                $captcha_valid = false;
+                $raw_ctoken = $is_real_post
+                    ? ( isset( $_POST['cptslotsb_ctoken'] ) ? wp_unslash( $_POST['cptslotsb_ctoken'] ) : '' )
+                    : ( isset( $_GET['cptslotsb_ctoken'] ) ? wp_unslash( $_GET['cptslotsb_ctoken'] ) : '' );
+                $ctoken = sanitize_text_field( (string) $raw_ctoken );
 
                 if ( $submitted_code !== '' && preg_match( '/^[a-f0-9]{16,32}$/', $ctoken ) ) {
                     $stored_hash = get_transient( 'wpts_cap_' . $ctoken );
                     if ( is_string( $stored_hash ) && $stored_hash !== '' && hash_equals( $stored_hash, wp_hash( $submitted_code ) ) ) {
-                        $captcha_valid = true;
+                        $captcha_valid    = true;
+                        $validated_ctoken = $ctoken;
                     } else {
-                        // Invalidate token immediately on failed guess to block brute-force attempts
+                        // Invalidate token immediately on failed guess
                         delete_transient( 'wpts_cap_' . $ctoken );
                     }
                 }
@@ -2015,15 +2058,24 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
                 if ( function_exists( 'session_start' ) && session_status() === PHP_SESSION_NONE ) {
                     @session_start();
                 }
-                $session_code     = isset( $_SESSION['rand_code' . $sequence] ) ? strtolower( (string) $_SESSION['rand_code' . $sequence] ) : '';
-                $cookie_val       = isset( $_COOKIE['rand_code' . $sequence] ) ? sanitize_text_field( wp_unslash( $_COOKIE['rand_code' . $sequence] ) ) : '';
-                $transient_code   = ( $cookie_val !== '' ) ? strtolower( (string) get_transient( 'cpeople-captcha-' . sanitize_key( $cookie_val ) ) ) : '';
+                $session_code   = isset( $_SESSION['rand_code' . $sequence] ) ? strtolower( (string) $_SESSION['rand_code' . $sequence] ) : '';
+                $cookie_val     = isset( $_COOKIE['rand_code' . $sequence] ) ? sanitize_key( wp_unslash( $_COOKIE['rand_code' . $sequence] ) ) : '';
+                $transient_code = ( $cookie_val !== '' ) ? strtolower( (string) get_transient( 'cpeople-captcha-' . $cookie_val ) ) : '';
 
-                $session_match    = ( $session_code !== '' && $submitted_code === $session_code );
-                $transient_match  = ( $transient_code !== '' && $submitted_code === $transient_code );
-                $md5_cookie_match = ( $cookie_val !== '' && md5( $submitted_code ) === $cookie_val );
+                $session_match   = ( $submitted_code !== '' && $session_code !== '' && hash_equals( $session_code, $submitted_code ) );
+                $transient_match = ( $submitted_code !== '' && $transient_code !== '' && hash_equals( $transient_code, $submitted_code ) );
 
-                $captcha_valid = ( $session_match || $transient_match || $md5_cookie_match );
+                if ( $session_match || $transient_match ) {
+                    $captcha_valid        = true;
+                    $validated_cookie_key = $cookie_val;
+                } else {
+                    if ( isset( $_SESSION['rand_code' . $sequence] ) ) {
+                        unset( $_SESSION['rand_code' . $sequence] );
+                    }
+                    if ( $cookie_val !== '' ) {
+                        delete_transient( 'cpeople-captcha-' . $cookie_val );
+                    }
+                }
             }
         }
 
@@ -2032,12 +2084,29 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             exit;
         }
         
-    	// if this isn't the real post (it was the captcha verification) then echo ok and exit
-        if ( 'POST' != $_SERVER['REQUEST_METHOD'] || ! isset( $_POST[$this->prefix.'_pform_process'] ) )
-    	{
-    	    echo 'ok';
+        // if this isn't the real post (it was the captcha verification) then echo ok and exit
+        if ( ! $is_real_post )
+        {
+            echo 'ok';
             exit;
-    	}
+        }
+
+        // Consume CAPTCHA immediately on real POST so it cannot be reused
+        if ( $captcha_enabled ) {
+            if ( $use_cookieless ) {
+                if ( $validated_ctoken !== '' ) {
+                    delete_transient( 'wpts_cap_' . $validated_ctoken );
+                }
+            } else {
+                if ( isset( $_SESSION['rand_code' . $sequence] ) ) {
+                    unset( $_SESSION['rand_code' . $sequence] );
+                }
+                if ( $validated_cookie_key !== '' ) {
+                    delete_transient( 'cpeople-captcha-' . $validated_cookie_key );
+                    setcookie( 'rand_code' . $sequence, '', time() - 3600, '/', '', is_ssl(), true );
+                }
+            }
+        }
 
         $my_POST = stripslashes_deep($_POST);
 
@@ -2167,22 +2236,6 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         $this->add_field_verify($wpdb->prefix.$this->table_messages, "whoadded");              
         $wpdb->query("ALTER TABLE ".$wpdb->prefix.$this->table_messages." CHANGE `ipaddr` `ipaddr` VARCHAR(250)");
         
-        // clear captcha
-        if ( $use_cookieless ) {
-            $ctoken = isset( $_POST['cptslotsb_ctoken'] ) ? sanitize_text_field( wp_unslash( $_POST['cptslotsb_ctoken'] ) ) : '';
-            if ( preg_match( '/^[a-f0-9]{16,32}$/', $ctoken ) ) {
-                delete_transient( 'wpts_cap_' . $ctoken );
-            }
-        } else {
-            if ( isset( $_SESSION['rand_code' . $sequence] ) ) {
-                $_SESSION['rand_code' . $sequence] = '';
-            }
-            if ( ! empty( $_COOKIE['rand_code' . $sequence] ) ) {
-                delete_transient( 'cpeople-captcha-' . sanitize_key( wp_unslash( $_COOKIE['rand_code' . $sequence] ) ) );
-                setCookie( 'rand_code' . $sequence, '', time() - 3600, "/" );
-            }
-        }
-        
         $to = $this->get_option('cu_user_email_field', CP_TSLOTSBOOK_DEFAULT_cu_user_email_field);
         $rows_affected = $wpdb->insert( $wpdb->prefix.$this->table_messages, array( 'formid' => $this->item,
                                                                                     'time' => current_time('mysql'),
@@ -2223,7 +2276,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         $this->ready_to_go_reservation($item_number, "", $params);
         $_SESSION[ 'cp_cff_form_data' ] = $item_number;
 
-        if (is_admin())
+        if ( $is_authorized_admin_booking )
             return;
 
         /**
@@ -2235,7 +2288,11 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
         if( $redirect )
         {
-            header("Location: ". $this->replace_tags( $this->translate_permalink($this->get_option('fp_return_page', CP_TSLOTSBOOK_DEFAULT_fp_return_page)), $params));
+            $redirect_url = esc_url_raw( $this->replace_tags( $this->translate_permalink( $this->get_option( 'fp_return_page', CP_TSLOTSBOOK_DEFAULT_fp_return_page ) ), $params ) );
+            if ( $redirect_url === '' ) {
+                $redirect_url = home_url( '/' );
+            }
+            wp_redirect( $redirect_url );
             exit();
         }
     }
@@ -2458,8 +2515,9 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
             $message = str_replace('%INFO%',$buffer,$message);
         $subject = $this->get_option('fp_subject', CP_TSLOTSBOOK_DEFAULT_fp_subject);
 
-        // if is_admin and not required emails end function here (before generating attachments)
-        if (is_admin() && !isset($_POST["sendemails_admin"]) && !$resendonly)
+        // if authorized admin booking and emails not requested, end function here (before generating attachments)
+        $is_authorized_admin_ctx = ( is_admin() && ( ! function_exists( 'wp_doing_ajax' ) || ! wp_doing_ajax() ) && is_user_logged_in() && $this->check_current_user_access( $this->item ) );
+        if ( $is_authorized_admin_ctx && ! isset( $_POST["sendemails_admin"] ) && ! $resendonly )
             return;
 
         /**
@@ -2691,7 +2749,12 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
     function save_edition()
     {
-        $this->verify_nonce ($_POST["nonce"], 'cptslotsb_actions_adminsettings');
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die( esc_html__( 'You do not have permission to modify these settings.', 'wp-time-slots-booking-form' ), 403 );
+        }
+
+        $nonce = isset( $_POST['nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['nonce'] ) ) : '';
+        $this->verify_nonce( $nonce, 'cptslotsb_actions_adminsettings' );
 
         global $wpdb;
 
@@ -2711,22 +2774,26 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         else if (@$my_POST["gotab"] == 'fixarea')
         {
             update_option( 'cp_tslotsb_LOAD_SCRIPTS', ($my_POST["ccscriptload"]=="1"?"0":"1") );
-            if ($my_POST["cccharsets"] != '')
+            if ( ! empty( $my_POST["cccharsets"] ) )
             {
-                $target_charset = str_replace('`','``',sanitize_text_field($my_POST["cccharsets"]));
-                $tables = array( $wpdb->prefix.$this->table_messages, $wpdb->prefix.$this->table_items );
-                foreach ($tables as $tab)
+                $allowed_collations = array( 'utf8_general_ci', 'utf8mb4_unicode_ci', 'latin1_swedish_ci' );
+                $target_charset     = sanitize_text_field( $my_POST["cccharsets"] );
+                if ( in_array( $target_charset, $allowed_collations, true ) )
                 {
-                    $myrows = $wpdb->get_results( "DESCRIBE {$tab}" );
-                    foreach ($myrows as $item)
-	                {
-	                    $name = $item->Field;
-	        	        $type = $item->Type;
-	        	        if (preg_match("/^varchar\((\d+)\)$/i", $type, $mat) || !strcasecmp($type, "CHAR") || !strcasecmp($type, "TEXT") || !strcasecmp($type, "MEDIUMTEXT"))
-	        	        {
-	                        $wpdb->query("ALTER TABLE {$tab} CHANGE {$name} {$name} {$type} COLLATE `{$target_charset}`");
-	                    }
-	                }
+                    $tables = array( $wpdb->prefix . $this->table_messages, $wpdb->prefix . $this->table_items );
+                    foreach ( $tables as $tab )
+                    {
+                        $myrows = $wpdb->get_results( "DESCRIBE `{$tab}`" );
+                        foreach ( $myrows as $item )
+                        {
+                            $name = $item->Field;
+                            $type = $item->Type;
+                            if ( preg_match( '/^[A-Za-z0-9_]+$/', (string) $name ) && ( preg_match( "/^varchar\((\d+)\)$/i", $type, $mat ) || ! strcasecmp( $type, "CHAR" ) || ! strcasecmp( $type, "TEXT" ) || ! strcasecmp( $type, "MEDIUMTEXT" ) ) )
+                            {
+                                $wpdb->query( "ALTER TABLE `{$tab}` CHANGE `{$name}` `{$name}` {$type} COLLATE `{$target_charset}`" );
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2818,7 +2885,7 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         global $wpdb;
 
         $authorized_id = intval($authorized_id);
-        if ($authorized_id <= 0 || !$this->check_current_user_access($authorized_id)) {
+        if ($authorized_id <= 0 || !$this->check_current_user_settings_access($authorized_id)) {
             wp_die( esc_html__( 'Direct access not allowed.', 'wp-time-slots-booking-form' ), 403 );
         }
 
@@ -2984,14 +3051,38 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         else
             $form = array();
 
-        $cond = '';
-        if ($this->get_param("search")) $cond .= " AND (data like '%".esc_sql($this->get_param("search"))."%' OR posted_data LIKE '%".esc_sql($this->get_param("search"))."%')";
-        if ($this->get_param("dfrom")) $cond .= " AND (`time` >= '".esc_sql($this->get_param("dfrom"))."')";
-        if ($this->get_param("dto")) $cond .= " AND (`time` <= '".esc_sql($this->get_param("dto"))." 23:59:59')";
-        if ($this->item != 0) $cond .= " AND formid=".$this->item;
+        $csv_where  = array( '1=1' );
+        $csv_params = array();
+        $csv_search = $this->get_param( "search" );
+        if ( $csv_search !== '' ) {
+            $like         = '%' . $wpdb->esc_like( $csv_search ) . '%';
+            $csv_where[]  = '(data LIKE %s OR posted_data LIKE %s)';
+            $csv_params[] = $like;
+            $csv_params[] = $like;
+        }
+        $csv_dfrom = $this->get_param( "dfrom" );
+        if ( $csv_dfrom !== '' ) {
+            $ts_from = strtotime( $csv_dfrom );
+            if ( false !== $ts_from ) {
+                $csv_where[]  = '`time` >= %s';
+                $csv_params[] = date( 'Y-m-d', $ts_from );
+            }
+        }
+        $csv_dto = $this->get_param( "dto" );
+        if ( $csv_dto !== '' ) {
+            $ts_to = strtotime( $csv_dto );
+            if ( false !== $ts_to ) {
+                $csv_where[]  = '`time` <= %s';
+                $csv_params[] = date( 'Y-m-d', $ts_to ) . ' 23:59:59';
+            }
+        }
+        if ( $this->item != 0 ) {
+            $csv_where[]  = 'formid = %d';
+            $csv_params[] = intval( $this->item );
+        }
 
-
-	    $events_query = "SELECT * FROM ".$wpdb->prefix.$this->table_messages." WHERE 1=1 ".$cond." ORDER BY `time` DESC";
+	    $events_sql   = "SELECT * FROM `{$wpdb->prefix}{$this->table_messages}` WHERE " . implode( ' AND ', $csv_where ) . " ORDER BY `time` DESC";
+	    $events_query = ! empty( $csv_params ) ? $wpdb->prepare( $events_sql, $csv_params ) : $events_sql;
 	    /**
 	     * Allows modify the query of messages, passing the query as parameter
 	     * returns the new query
@@ -3120,17 +3211,34 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
         $from = date("Y-m-d",strtotime($from));
         $to = date("Y-m-d",strtotime($to)). " 23:59:59" ;
         
-        $calquery = '';        
-        $calendar = explode (",",$calendar);
-        foreach ($calendar as $cal)
-            if (trim($cal))
-                $calquery .= ($calquery!=''?' OR ':'').'formid='.intval(trim($cal));
-        if ($calquery != '')
-            $calquery = '('.$calquery.') AND ';
+        $cal_ids  = array();
+        $calendar = explode( ",", (string) $calendar );
+        foreach ( $calendar as $cal ) {
+            $cal_int = intval( trim( $cal ) );
+            if ( $cal_int > 0 ) {
+                $cal_ids[] = $cal_int;
+            }
+        }
         
         // pre-select time-slots
         $selection = array();
-        $rows = $wpdb->get_results( $wpdb->prepare("SELECT notifyto,posted_data,data,time,formid FROM ".$wpdb->prefix.$this->table_messages." WHERE ".$calquery."time<=%s ORDER BY time DESC LIMIT 0,90000", $to) );
+        if ( ! empty( $cal_ids ) ) {
+            $placeholders = implode( ',', array_fill( 0, count( $cal_ids ), '%d' ) );
+            $sched_params = array_merge( $cal_ids, array( $to ) );
+            $rows         = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT notifyto,posted_data,data,time,formid FROM `{$wpdb->prefix}{$this->table_messages}` WHERE formid IN ({$placeholders}) AND time <= %s ORDER BY time DESC LIMIT 0,90000",
+                    $sched_params
+                )
+            );
+        } else {
+            $rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    "SELECT notifyto,posted_data,data,time,formid FROM `{$wpdb->prefix}{$this->table_messages}` WHERE time <= %s ORDER BY time DESC LIMIT 0,90000",
+                    $to
+                )
+            );
+        }
         
         // clean fields IDs
         $fields = explode(",",trim($fields));                
@@ -3754,9 +3862,9 @@ class CP_TimeSlotsBookingPlugin extends CP_TSLOTSBOOK_BaseClass {
 
     function codepeople_add_warning_banner($wp_admin_bar)
     {
-        if (!empty($_GET["page"]) && in_array($_GET["page"], array('cp_timeslotsbooking_settings','cp_timeslotsbooking')))
+        if (current_user_can('manage_options') && !empty($_GET["page"]) && in_array($_GET["page"], array('cp_timeslotsbooking_settings','cp_timeslotsbooking'), true))
         {
-            if (isset($_POST['codepeople_warning_nonce']) && wp_verify_nonce($_POST['codepeople_warning_nonce'], __FILE__))
+            if (isset($_POST['codepeople_warning_nonce']) && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['codepeople_warning_nonce'])), __FILE__))
             {         
                 set_transient('codepeople_wpts_warning_css', -2, 0);        
             }

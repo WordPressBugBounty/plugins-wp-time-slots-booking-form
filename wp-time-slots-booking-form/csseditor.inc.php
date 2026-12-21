@@ -9,18 +9,7 @@ $this->setId(isset($_GET["ahbcalendar"]) ? intval($_GET["ahbcalendar"]) : 0);
 $current_user = wp_get_current_user();
 $current_user_access = current_user_can('manage_options');
 
-$allowed_users = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false));
-if (!is_array($allowed_users)) {
-    $allowed_users = array();
-}
-
-if ( !is_admin() || (!$current_user_access && ($this->getId() <= 0 || !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true))) )
-{
-    echo 'Direct access not allowed.';
-    exit;
-}
-
-if ( !is_admin() )
+if ( ! is_admin() || ( ! $current_user_access && ( $this->getId() <= 0 || ! $this->check_current_user_settings_access( $this->getId() ) ) ) )
 {
     echo 'Direct access not allowed.';
     exit;
@@ -59,16 +48,22 @@ if ( !is_null( $form_data ) ) {
 $message = '';
 if ( isset( $_POST['csseditionon'] ) ) 
 {
-    $this->verify_nonce(sanitize_text_field($_POST["anonce"]), 'cpappb_actions_csseditor');
-    if (!empty($_POST["savecss"])) 
+    $css_nonce = isset( $_POST['anonce'] ) ? sanitize_text_field( wp_unslash( $_POST['anonce'] ) ) : '';
+    $this->verify_nonce( $css_nonce, 'cpappb_actions_csseditor' );
+    if ( ! $this->check_current_user_settings_access( $this->getId() ) ) {
+        wp_die( esc_html__( 'Direct access not allowed.', 'wp-time-slots-booking-form' ), 403 );
+    }
+    if ( ! empty( $_POST["savecss"] ) ) 
     {
-        update_option('WPTS_CUSTOM_CSS_'.$this->getId().$form_template, sanitize_text_field($_POST["customcsscontents"]));
-        $message = __('Styles saved','wp-time-slots-booking-form'); 
+        $raw_css  = isset( $_POST["customcsscontents"] ) ? wp_unslash( $_POST["customcsscontents"] ) : '';
+        $safe_css = preg_replace( '/<\/style/i', '', sanitize_textarea_field( $raw_css ) );
+        update_option( 'WPTS_CUSTOM_CSS_' . $this->getId() . $form_template, $safe_css );
+        $message = __( 'Styles saved', 'wp-time-slots-booking-form' ); 
     } 
-    else if (!empty($_POST["resetcss"])) 
+    else if ( ! empty( $_POST["resetcss"] ) ) 
     {
-        update_option('WPTS_CUSTOM_CSS_'.$this->getId().$form_template, '');
-        $message = __('Styles restored to original','wp-time-slots-booking-form'); 
+        update_option( 'WPTS_CUSTOM_CSS_' . $this->getId() . $form_template, '' );
+        $message = __( 'Styles restored to original', 'wp-time-slots-booking-form' ); 
     }
 }
 
@@ -387,8 +382,7 @@ $active_form_name = $this->item ? $this->get_option("form_name", "Calendar") : '
                     $saved_id = $this->getId();
                     foreach ($myrows as $item)
                     {        
-                        $this->setId($item->id);
-                        $item_access = @unserialize($this->get_option("cp_user_access", ""), array('allowed_classes' => false)); if ($current_user_access || (is_array($item_access) && in_array(intval($current_user->ID), array_map('intval', $item_access), true)))
+                        if ($this->check_current_user_settings_access($item->id))
                             echo '<option value="'.intval($item->id).'"'.(intval($item->id)==intval($saved_id)?" selected":"").'>#'.intval($item->id).' — '.esc_html($item->form_name).'</option>';
                     }    
                     $this->setId($saved_id);

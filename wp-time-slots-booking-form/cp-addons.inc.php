@@ -2,7 +2,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
-if ( !is_admin() ) 
+if ( ! is_admin() || ! current_user_can( 'manage_options' ) ) 
 {
     echo 'Direct access not allowed.';
     exit;
@@ -14,12 +14,15 @@ $message = "";
 
 if ( isset( $_GET['b'] ) && $_GET['b'] == 1 )
 {
-    $this->verify_nonce( $_GET["anonce"], 'cptslotsb_actions_list' );
+    $addons_nonce = isset( $_GET['anonce'] ) ? sanitize_text_field( wp_unslash( $_GET['anonce'] ) ) : '';
+    $this->verify_nonce( $addons_nonce, 'cptslotsb_actions_list' );
     // Save the option for active addons
     delete_option( 'cptslotsb_addons_active_list' );
-    if ( !empty( $_GET['cptslotsb_addons_active_list'] ) && is_array( $_GET['cptslotsb_addons_active_list'] ) ) 
+    if ( ! empty( $_GET['cptslotsb_addons_active_list'] ) && is_array( $_GET['cptslotsb_addons_active_list'] ) ) 
     {
-        $tags = array_map( 'sanitize_text_field', $_GET['cptslotsb_addons_active_list'] );
+        $raw_tags   = array_map( 'sanitize_text_field', wp_unslash( $_GET['cptslotsb_addons_active_list'] ) );
+        $valid_keys = is_array( $cptslotsb_addons_objs_list ) ? array_keys( $cptslotsb_addons_objs_list ) : array();
+        $tags       = array_values( array_intersect( $raw_tags, $valid_keys ) );
         update_option( 'cptslotsb_addons_active_list', $tags );
     }	
     

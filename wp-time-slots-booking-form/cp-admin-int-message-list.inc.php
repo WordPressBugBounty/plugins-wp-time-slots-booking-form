@@ -56,7 +56,7 @@ $message = "";
 
 if (isset($_GET['statusmark']) && $_GET['statusmark'] != '')
 {
-    $this->verify_nonce( sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     $new_bulk_status = sanitize_text_field($_GET['sbmi']);
     for ($i=0; $i<=$records_per_page; $i++)
     if (isset($_GET['c'.$i]) && $_GET['c'.$i] != '')   
@@ -70,7 +70,7 @@ if (isset($_GET['statusmark']) && $_GET['statusmark'] != '')
 }
 else if (isset($_GET['resend']) && $_GET['resend'] != '')
 {
-    $this->verify_nonce( sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     $target_id = intval($_GET['resend']);
     if ( $wpts_can_modify_booking( $target_id ) && method_exists($this, 'ready_to_go_reservation') ) {
         $this->ready_to_go_reservation( $target_id, '', array(), true);        
@@ -79,7 +79,7 @@ else if (isset($_GET['resend']) && $_GET['resend'] != '')
 }
 else if (isset($_GET['delmark']) && $_GET['delmark'] != '')
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     for ($i=0; $i<=$records_per_page; $i++)
     if (isset($_GET['c'.$i]) && $_GET['c'.$i] != '')   
     {
@@ -97,7 +97,7 @@ else if (isset($_GET['delmark']) && $_GET['delmark'] != '')
 }
 else if (isset($_GET['del']) && $_GET['del'] == 'all')
 {    
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     if ( ($this->item == '' || $this->item == '0') && $current_user_access )
         $wpdb->query('DELETE FROM `'.$wpdb->prefix.$this->table_messages.'`');           
     else if ( $this->item > 0 )
@@ -106,7 +106,7 @@ else if (isset($_GET['del']) && $_GET['del'] == 'all')
 } 
 else if (isset($_GET['lu']) && $_GET['lu'] != '')
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     $target_id = intval($_GET['lu']);
     if ( $current_user_access ) {
         $myrows = $wpdb->get_results( $wpdb->prepare("SELECT * FROM `".$wpdb->prefix.$this->table_messages."` WHERE id=%d", $target_id) );
@@ -130,7 +130,7 @@ else if (isset($_GET['lu']) && $_GET['lu'] != '')
 }
 else if (isset($_GET['ld']) && $_GET['ld'] != '')
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     $target_id = intval($_GET['ld']);
     if ( $wpts_can_modify_booking( $target_id ) ) {
         do_action( 'cptslotsb_item_deleted', $target_id );
@@ -144,7 +144,7 @@ else if (isset($_GET['ld']) && $_GET['ld'] != '')
 }
 else if (isset($_GET['an']) && $_GET['an'] != '')
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     $target_id = intval($_GET['an']);
     if ( $wpts_can_modify_booking( $target_id ) && isset($this->gdpr) && method_exists($this->gdpr, 'anonymize_booking_by_id') ) {
         $this->gdpr->anonymize_booking_by_id($target_id);
@@ -153,7 +153,7 @@ else if (isset($_GET['an']) && $_GET['an'] != '')
 }
 else if (isset($_GET['ud']) && $_GET['ud'] != '')
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_booking');
+    $this->verify_nonce( isset( $_GET["anonce"] ) ? sanitize_text_field( wp_unslash( $_GET["anonce"] ) ) : '', 'cptslotsb_actions_booking' );
     $target_id = intval($_GET['ud']);
     if ( $wpts_can_modify_booking( $target_id ) ) {
         if (isset($_GET["udidx"]))
@@ -175,18 +175,46 @@ if ($this->get_option('date_format', 'mm/dd/yy') == 'dd/mm/yy')
     $rawto   = str_replace('/','.',$rawto);
 }                                                                                
 
-$cond = '';
-if (!empty($_GET["search"]) && $_GET["search"] != '') $cond .= " AND (data like '%".esc_sql(sanitize_text_field($_GET["search"]))."%' OR posted_data LIKE '%".esc_sql(sanitize_text_field($_GET["search"]))."%')";
-if ($rawfrom != '') $cond .= " AND (`time` >= '".esc_sql( date("Y-m-d",strtotime($rawfrom)))."')";
-if ($rawto != '') $cond .= " AND (`time` <= '".esc_sql(date("Y-m-d",strtotime($rawto)))." 23:59:59')";
-if ($this->item != 0) $cond .= " AND formid=".intval($this->item);
+$where_clauses = array( '1=1' );
+$where_params  = array();
+$search_term   = isset( $_GET["search"] ) ? sanitize_text_field( wp_unslash( $_GET["search"] ) ) : '';
+if ( $search_term !== '' ) {
+    $like_term       = '%' . $wpdb->esc_like( $search_term ) . '%';
+    $where_clauses[] = '(data LIKE %s OR posted_data LIKE %s)';
+    $where_params[]  = $like_term;
+    $where_params[]  = $like_term;
+}
+if ( $rawfrom !== '' ) {
+    $ts_from = strtotime( $rawfrom );
+    if ( false !== $ts_from ) {
+        $where_clauses[] = '`time` >= %s';
+        $where_params[]  = date( 'Y-m-d', $ts_from );
+    }
+}
+if ( $rawto !== '' ) {
+    $ts_to = strtotime( $rawto );
+    if ( false !== $ts_to ) {
+        $where_clauses[] = '`time` <= %s';
+        $where_params[]  = date( 'Y-m-d', $ts_to ) . ' 23:59:59';
+    }
+}
+if ( $this->item != 0 ) {
+    $where_clauses[] = 'formid = %d';
+    $where_params[]  = intval( $this->item );
+}
 
-$events_query = "SELECT count(id) as ck FROM ".$wpdb->prefix.$this->table_messages." WHERE 1=1 ".$cond." ORDER BY `time` DESC";
-$eventscount = $wpdb->get_results( $events_query );
-$total_items = isset($eventscount[0]) ? intval($eventscount[0]->ck) : 0;
-$total_pages = ceil($total_items / $records_per_page);
+$where_sql   = implode( ' AND ', $where_clauses );
+$count_sql   = "SELECT COUNT(id) AS ck FROM `{$wpdb->prefix}{$this->table_messages}` WHERE {$where_sql}";
+$eventscount = $wpdb->get_results( ! empty( $where_params ) ? $wpdb->prepare( $count_sql, $where_params ) : $count_sql );
+$total_items = isset( $eventscount[0] ) ? intval( $eventscount[0]->ck ) : 0;
+$total_pages = ceil( $total_items / $records_per_page );
 
-$events_query = "SELECT * FROM ".$wpdb->prefix.$this->table_messages." WHERE 1=1 ".$cond." ORDER BY `time` DESC LIMIT ".intval(($current_page-1)*$records_per_page).",".intval($records_per_page);
+$offset       = max( 0, intval( ( $current_page - 1 ) * $records_per_page ) );
+$list_params  = array_merge( $where_params, array( $offset, intval( $records_per_page ) ) );
+$events_query = $wpdb->prepare(
+    "SELECT * FROM `{$wpdb->prefix}{$this->table_messages}` WHERE {$where_sql} ORDER BY `time` DESC LIMIT %d, %d",
+    $list_params
+);
 
 /**
  * Allows modify the query of messages, passing the query as parameter
@@ -915,7 +943,7 @@ function do_dexapp_print() {
 
                             <span class="paging-input">
                                 <label for="current-page-selector" class="screen-reader-text"><?php esc_html_e( 'Current Page', 'wp-time-slots-booking-form' ); ?></label>
-                                <input class="current-page" id="current-page-selector" type="text" name="p" value="<?php echo esc_attr( $current_page ); ?>" size="<?php echo intval(strlen( (string) $total_pages )); ?>" aria-describedby="table-paging" onkeydown="if(event.keyCode==13) { window.location.href='<?php echo esc_url_raw($base_url); ?>&p='+this.value; return false; }">
+                                <input class="current-page" id="current-page-selector" type="text" name="p" value="<?php echo esc_attr( $current_page ); ?>" size="<?php echo intval(strlen( (string) $total_pages )); ?>" aria-describedby="table-paging" onkeydown="if(event.keyCode==13) { window.location.href='<?php echo esc_attr( esc_js( esc_url_raw( $base_url ) ) ); ?>&p='+encodeURIComponent(this.value); return false; }">
                                 <span class="tablenav-paging-text"> <?php esc_html_e( 'of', 'wp-time-slots-booking-form' ); ?> <span class="total-pages"><?php echo esc_html( number_format_i18n( $total_pages ) ); ?></span></span>
                             </span>
 
@@ -1014,19 +1042,20 @@ function do_dexapp_print() {
                                 if (isset($posted_data["apps"]) && is_array($posted_data["apps"])) {
                                     for($k=0; $k<count($posted_data["apps"]); $k++) {
                                         $app = $posted_data["apps"][$k];
+                                        $qty_text = '';
+                                        if ( $app["quantity1"] + $app["quantity2"] + $app["quantity3"] + $app["quantity4"] + $app["quantity5"] > 1 || $app["quantity1"] == 0 ) {
+                                            $qty_text = ' (' . (
+                                                $this->getQuantityLabel("quantity1", $app["field"], $formdata) . intval($app["quantity1"])
+                                                . ($app["quantity2"] || $app["quantity3"] || $app["quantity4"] || $app["quantity5"] ? ', ' . $this->getQuantityLabel("quantity2", $app["field"], $formdata) . intval($app["quantity2"]) : '')
+                                                . ($app["quantity3"] || $app["quantity4"] || $app["quantity5"] ? ', ' . $this->getQuantityLabel("quantity3", $app["field"], $formdata) . intval($app["quantity3"]) : '')
+                                                . ($app["quantity4"] || $app["quantity5"] ? ', ' . $this->getQuantityLabel("quantity4", $app["field"], $formdata) . intval($app["quantity4"]) : '')
+                                                . ($app["quantity5"] ? ', ' . $this->getQuantityLabel("quantity5", $app["field"], $formdata) . intval($app["quantity5"]) : '')
+                                            ) . ')';
+                                        }
                                         $appts .= '<div class="ahb-appointment-badge">' .
                                                        '<span class="dashicons dashicons-clock"></span>' .
-                                                       '<span class="ahb-time">'.$this->format_date($posted_data["apps"][$k]["date"]).' '.esc_html($posted_data["apps"][$k]["slot"]).'</span>' .
-                                                       '<span class="ahb-service">'.($app["quantity1"] + $app["quantity2"] + $app["quantity3"] + $app["quantity4"] + $app["quantity5"] > 1 || $app["quantity1"] == 0 ? 
-                                                          " (".(
-                                                          $this->getQuantityLabel("quantity1",$app["field"],$formdata).$app["quantity1"]
-                                                          .($app["quantity2"] || $app["quantity3"] || $app["quantity4"] || $app["quantity5"]?', '.$this->getQuantityLabel("quantity2",$app["field"],$formdata).$app["quantity2"]:'')
-                                                          .($app["quantity3"] || $app["quantity4"] || $app["quantity5"]?', '.$this->getQuantityLabel("quantity3",$app["field"],$formdata).$app["quantity3"]:'')
-                                                          .($app["quantity4"] || $app["quantity5"]?', '.$this->getQuantityLabel("quantity4",$app["field"],$formdata).$app["quantity4"]:'')
-                                                          .($app["quantity5"]?', '.$this->getQuantityLabel("quantity5",$app["field"],$formdata).$app["quantity5"]:'')
-                                                          ).")\n"
-                                                          :
-                                                          "\n").'</span>' .
+                                                       '<span class="ahb-time">' . esc_html( $this->format_date( $posted_data["apps"][$k]["date"] ) ) . ' ' . esc_html( $posted_data["apps"][$k]["slot"] ) . '</span>' .
+                                                       '<span class="ahb-service">' . esc_html( $qty_text ) . '</span>' .
                                                    '</div>';
                                     }
                                 }

@@ -2,9 +2,9 @@
 Contributors: codepeople
 Donate link: https://wptimeslot.dwbooster.com/download
 Tags: booking, booking calendar, appointment booking, time slots, reservation
-Requires at least: 3.0.5
+Requires at least: 5.3.0
 Tested up to: 7.2
-Stable tag: 1.2.68
+Stable tag: 1.2.69
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -1084,16 +1084,19 @@ You can also use this area to change the JavaScript loading method if a third-pa
 * Added Autoptimize, LiteSpeed Cache, and SiteGround Speed Optimizer script exclusions for `wpts-ai-slot-finder.js`.
 
 = 1.2.68 =
-* Improved access validation, per-calendar permission checks, and data handling across booking management and admin actions.
+* Improved access validation, per-calendar permission checks, and data handling across booking management and admin actions. Thanks to aether (@nic01aszzz) for reporting.
+
+= 1.2.69 =
+* Improved CAPTCHA verification reliability, token lifecycle handling, and code randomness using WordPress core helpers.
+* Improved SQL query preparation, direct file access guards, and per-calendar access consistency across admin screens.
 
 == Upgrade Notice ==
 
+= 1.2.69 =
+Maintenance update improving CAPTCHA verification reliability, token handling, query preparation, and admin access consistency.
+
 = 1.2.68 =
-* Maintenance update improving access validation, permission checks, and data handling across admin booking management.
+Maintenance update improving access validation, permission checks, and data handling across admin booking management. Thanks to aether (@nic01aszzz) for reporting.
 
 = 1.2.67 =
-* Added the opt-in Public AI Slot Finder & Form Pre-Fill bar for WordPress 7.0+ using the native WordPress AI Client (`wp_ai_client_prompt()`) and Settings → Connectors.
-* Added read-only REST endpoint (`wp-time-slots/v1/slot-finder`) backed by deterministic server-side availability checks, per-IP rate limiting, configurable daily lookup cap, intent caching, honeypot, and same-origin protection.
-* Added native `preselectSlot()` pre-fill support in `37_fbuilder.fslots.js` to set date, time slot, and quantity automatically when visitors click a suggested slot pill.
-* Added per-calendar AI Slot Finder controls in Calendar Editor → Step 2 and WordPress AI Client status & cost-protection controls in General Settings → AI Agents & MCP.
-* Added Autoptimize, LiteSpeed Cache, and SiteGround Speed Optimizer script exclusions for `wpts-ai-slot-finder.js`.
+Added the opt-in Public AI Slot Finder & Form Pre-Fill bar for WordPress 7.0+ using the native WordPress AI Client, with verified real-time slot checks, one-click form pre-fill, and built-in rate-limit and daily cap protection.

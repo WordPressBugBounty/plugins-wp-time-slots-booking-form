@@ -2,7 +2,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
-if ( !is_admin() ) 
+if ( ! is_admin() || ! current_user_can( 'manage_options' ) ) 
 {
     echo 'Direct access not allowed.';
     exit;

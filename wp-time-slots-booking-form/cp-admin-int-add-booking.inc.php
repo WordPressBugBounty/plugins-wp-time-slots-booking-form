@@ -193,7 +193,7 @@ $all_forms = $wpdb->get_results( "SELECT id, form_name, cp_user_access FROM " . 
                 <select id="wpts_switch_cal" onchange="window.location.href='admin.php?page=<?php echo esc_js($this->menu_parameter); ?>&addbk=1&cal='+this.value;">
                     <?php foreach ( $all_forms as $f ) : 
                         $u_access = @unserialize($f->cp_user_access, array('allowed_classes' => false));
-                        if ( $current_user_access || (is_array($u_access) && in_array($current_user->ID, $u_access)) ) :
+                        if ( $current_user_access || (is_array($u_access) && in_array(intval($current_user->ID), array_map('intval', $u_access), true)) ) :
                     ?>
                         <option value="<?php echo intval( $f->id ); ?>" <?php selected( intval( $f->id ), intval( $this->item ) ); ?>>
                             #<?php echo intval( $f->id ); ?> — <?php echo esc_html( $f->form_name ); ?>

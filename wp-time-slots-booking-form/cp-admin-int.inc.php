@@ -5,23 +5,15 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 global $wpdb, $cptslotsb_addons_objs_list, $cptslotsb_addons_active_list;
 
 $current_user = wp_get_current_user();
-$current_user_access = current_user_can('edit_pages');
-$current_user_can_admin = current_user_can('manage_options');
+$current_user_access = current_user_can('manage_options');
+$current_user_can_admin = $current_user_access;
 
 $this->item = isset($_GET["cal"]) ? intval($_GET["cal"]) : 0;
 
 $this->option_buffered_item = false;
 $this->option_buffered_id = -1;
 
-$raw_access = $this->get_option("cp_user_access", "");
-$allowed_users = (is_string($raw_access) && $raw_access !== '')
-    ? @unserialize($raw_access, array('allowed_classes' => false))
-    : array();
-if (!is_array($allowed_users)) {
-    $allowed_users = array();
-}
-
-if ( !is_admin() || $this->item <= 0 || (!$current_user_access && !in_array(intval($current_user->ID), array_map('intval', $allowed_users), true)) )
+if ( !is_admin() || $this->item <= 0 || !$this->check_current_user_settings_access($this->item) )
 {
     echo 'Direct access not allowed.';
     exit;

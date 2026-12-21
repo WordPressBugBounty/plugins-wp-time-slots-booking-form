@@ -1,4 +1,7 @@
 <?php
+
+if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
+
 /**
  * Elementor oEmbed Widget.
  *
@@ -117,7 +120,7 @@ class Elementor_CPWPTimeSlots_Widget extends \Elementor\Widget_Base {
 
         
         $settings = $this->get_settings_for_display();
-        $id = $settings["formid"];
+        $id = isset( $settings["formid"] ) ? intval( $settings["formid"] ) : 0;
         
         $cp_tslotsb_plugin->setId($id);
         
@@ -128,9 +131,11 @@ class Elementor_CPWPTimeSlots_Widget extends \Elementor\Widget_Base {
         } 
         else
         {
-            $cp_tslotsb_plugin->print_counter = mt_rand(99999,999999);
+            $cp_tslotsb_plugin->print_counter = wp_rand(99999, 999999);
             $counter = $cp_tslotsb_plugin->print_counter;     
-            define('WPTIMESLOTSBK_ELEMENTOR_EDIT_MODE', true);             
+            if ( ! defined( 'WPTIMESLOTSBK_ELEMENTOR_EDIT_MODE' ) ) {
+                define( 'WPTIMESLOTSBK_ELEMENTOR_EDIT_MODE', true );
+            }             
             echo '<fieldset class="ahbgutenberg_editor" disabled>';
             echo $cp_tslotsb_plugin->clean_sanitize($cp_tslotsb_plugin->filter_content( array("id" => intval($id)) ));
             echo '</fieldset>';

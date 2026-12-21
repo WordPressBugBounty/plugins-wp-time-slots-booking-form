@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
 global $wpdb;
 
-$this->item = intval($_GET["cal"]);
+$this->item = isset($_GET["cal"]) ? intval($_GET["cal"]) : 0;
 
 $blocked_by_admin_indicator = isset($this->blocked_by_admin_indicator) ? $this->blocked_by_admin_indicator : 'BLOCKED@BY.ADMIN';
 

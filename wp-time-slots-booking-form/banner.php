@@ -10,15 +10,15 @@ if(!function_exists( 'codepeople_add_promote_banner' ))
 	{
 		global $codepeople_promote_banner_plugins;
 
-		if( empty($codepeople_promote_banner_plugins) || !is_admin() ) return;
+		if( empty($codepeople_promote_banner_plugins) || !is_admin() || !current_user_can('manage_options') ) return;
 
-        $screen = get_current_screen();
-        if ( ($screen->post_type == 'page' || $screen->post_type == 'post') && $screen->base == 'post') return;
+        $screen = function_exists('get_current_screen') ? get_current_screen() : null;
+        if ( $screen && ($screen->post_type == 'page' || $screen->post_type == 'post') && $screen->base == 'post') return;
         
 		// Take action over the banner
-		if(isset($_POST['codepeople_promote_banner_nonce']) && wp_verify_nonce($_POST['codepeople_promote_banner_nonce'], __FILE__))
+		if(isset($_POST['codepeople_promote_banner_nonce']) && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['codepeople_promote_banner_nonce'])), __FILE__))
 		{
-            $cpkey = sanitize_key($_POST['codepeople_promote_banner_plugin']);
+            $cpkey = isset($_POST['codepeople_promote_banner_plugin']) ? sanitize_key(wp_unslash($_POST['codepeople_promote_banner_plugin'])) : '';
 			if(
 				!empty($_POST['codepeople_promote_banner_plugin']) &&
 				!empty($codepeople_promote_banner_plugins[$cpkey])

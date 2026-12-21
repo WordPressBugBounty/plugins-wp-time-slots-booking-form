@@ -1,5 +1,6 @@
 <?php
-         
+
+if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 
 class CP_TSLOTSBOOK_BaseClass {       
 
@@ -29,9 +30,9 @@ class CP_TSLOTSBOOK_BaseClass {
     function get_param($key)
     {
         if (isset($_GET[$key]) && $_GET[$key] != '')
-            return sanitize_text_field($_GET[$key]);
+            return sanitize_text_field( wp_unslash( $_GET[$key] ) );
         else if (isset($_POST[$key]) && $_POST[$key] != '')
-            return sanitize_text_field($_POST[$key]);
+            return sanitize_text_field( wp_unslash( $_POST[$key] ) );
         else 
             return '';
     }
@@ -57,20 +58,7 @@ class CP_TSLOTSBOOK_BaseClass {
     
     function get_FULL_site_url($admin = false)
     {
-        $blog = get_current_blog_id();
-        if( $admin ) 
-            $url = get_admin_url( $blog );	
-        else 
-            $url = get_home_url( $blog );	
-        
-        $url = parse_url($url);
-        $url = rtrim($url["path"],"/");
-        $pos = strpos($url, "://");
-        if ($pos === false)
-            $url = 'http://'.$_SERVER["HTTP_HOST"].$url;
-        if (is_ssl())
-            $url = str_replace('http://', 'https://', $url);  
-        return $url;
+        return $this->get_site_url( $admin );
     }
     
     function cleanJSON ($str)
@@ -92,7 +80,7 @@ class CP_TSLOTSBOOK_BaseClass {
         else
         {
 		    $allowed_tags = wp_kses_allowed_html( 'post' );
-            if (isset($allowed_tags["script"])) unset($allowed_tags["sript"]);
+            if (isset($allowed_tags["script"])) unset($allowed_tags["script"]);
             if (isset($allowed_tags["iframe"])) unset($allowed_tags["iframe"]);               
 		    $v = wp_kses($v, $allowed_tags);
         }
@@ -144,11 +132,18 @@ class CP_TSLOTSBOOK_BaseClass {
     public function add_field_verify ($table, $field, $type = "text") 
     {
         global $wpdb;
-        $results = $wpdb->get_results("SHOW columns FROM `".$table."` where field='".$field."'");    
-        if (!count($results))
+        if ( ! preg_match( '/^[A-Za-z0-9_]+$/', (string) $table ) || ! preg_match( '/^[A-Za-z0-9_]+$/', (string) $field ) ) {
+            return;
+        }
+        $type_clean = trim( (string) $type );
+        if ( ! preg_match( '/^(?:text|mediumtext|longtext|int(?:\(\d+\))?|bigint(?:\(\d+\))?|tinyint(?:\(\d+\))?|varchar\(\d+\)|datetime)(?:\s+NOT\s+NULL)?(?:\s+DEFAULT\s+(?:\'\'|0|\'[A-Za-z0-9 _:\.-]*\'))?$/i', $type_clean ) ) {
+            return;
+        }
+        $results = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM `{$table}` WHERE Field = %s", $field ) );    
+        if ( empty( $results ) )
         {               
-            $sql = "ALTER TABLE  `".$table."` ADD `".$field."` ".$type; 
-            $wpdb->query($sql);
+            $sql = "ALTER TABLE `{$table}` ADD `{$field}` {$type_clean}"; 
+            $wpdb->query( $sql );
         }
     }    
     
@@ -174,7 +169,7 @@ class CP_TSLOTSBOOK_BaseClass {
             $value = (property_exists($this->option_buffered_item, $field) && !empty(@$this->option_buffered_item->$field) ? @$this->option_buffered_item->$field : '');
         else
         {  
-           $myrows = $wpdb->get_results( "SELECT * FROM ".$wpdb->prefix.$this->table_items." WHERE id=".intval($this->item) );
+           $myrows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$wpdb->prefix}{$this->table_items}` WHERE id = %d", intval( $this->item ) ) );
            if (count($myrows))
            {
                $value = @$myrows[0]->$field;           

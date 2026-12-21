@@ -41,7 +41,7 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
             // Check if the plugin is active
 			if( !$this->addon_is_active() ) return;
                       
-            add_action('wp_dashboard_setup', array(&$this, 'add_dashboard_widgets') );
+            add_action('wp_dashboard_setup', array($this, 'add_dashboard_widgets') );
         } // End __construct
 
 
@@ -49,7 +49,7 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
             // Apply capability restriction
             $required_cap = get_option('cpappb_dashboard_capability', 'manage_options');
             if ( current_user_can( $required_cap ) ) {            
-                wp_add_dashboard_widget('dashboard_widget', 'WP Time Slots Booking Form: Upcoming appointments', array(&$this, 'pp_DashboardWidget'));
+                wp_add_dashboard_widget('dashboard_widget', 'WP Time Slots Booking Form: Upcoming appointments', array($this, 'pp_DashboardWidget'));
             }
         }        
 
@@ -65,7 +65,16 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
          */
 		public function pp_DashboardWidget($atts = array())
 		{
-            global $wpdb, $cp_tslotsb_plugin;           
+            global $wpdb, $cp_tslotsb_plugin;
+
+            $required_cap = get_option( 'cpappb_dashboard_capability', 'manage_options' );
+            if ( ! current_user_can( $required_cap ) ) {
+                return;
+            }
+
+            if ( ! is_array( $atts ) ) {
+                $atts = array();
+            }
             extract( shortcode_atts( array(
 	        	'calendar' => '',
 	        	'showdelete' => '0',
@@ -78,23 +87,29 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
                 'datelabel' => __('Date', 'wp-time-slots-booking-form'),
                 'status' => "-1"
 	        ), $atts ) ); 
+
+            $maxitems = max( 1, intval( $maxitems ) );
+            $calendar = intval( $calendar );
             
-            $buffer = '<div style="font-weight:bold;margin-bottom:3px;">'.__('Next','wp-time-slots-booking-form')." ".$maxitems." ".__('upcoming appointments:','wp-time-slots-booking-form')."</div>";
+            $buffer = '<div style="font-weight:bold;margin-bottom:3px;">' . esc_html__( 'Next', 'wp-time-slots-booking-form' ) . ' ' . $maxitems . ' ' . esc_html__( 'upcoming appointments:', 'wp-time-slots-booking-form' ) . '</div>';
             wp_enqueue_script( "jquery" );
             
-            $cond = '1=1';            
-                
-            if ($calendar)
-                $cond .= " AND formid=".intval($calendar);     
-                
             // calculate dates
             $from = date("Y-m-d",strtotime($datefrom));
             $to = date("Y-m-d",strtotime($dateto));
         
-            $events_query = "SELECT * FROM ".$wpdb->prefix.$cp_tslotsb_plugin->table_messages.
-                           " WHERE ".$cond." ORDER BY time DESC";
-            
-            $events = $wpdb->get_results($events_query);
+            if ( $calendar > 0 ) {
+                $events = $wpdb->get_results(
+                    $wpdb->prepare(
+                        "SELECT * FROM `{$wpdb->prefix}{$cp_tslotsb_plugin->table_messages}` WHERE formid = %d ORDER BY `time` DESC",
+                        $calendar
+                    )
+                );
+            } else {
+                $events = $wpdb->get_results(
+                    "SELECT * FROM `{$wpdb->prefix}{$cp_tslotsb_plugin->table_messages}` ORDER BY `time` DESC"
+                );
+            }
 
             // pre-select time-slots
             $selection = array();            
@@ -108,14 +123,15 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
                         if ($app["date"] >= $from && $app["date"] <= $to && ($status == '-1' || $status == $app["cancelled"]) 
 						   && $app["cancelled"] != 'Cancelled' && $app["cancelled"] != 'Cancelled by customer')
                         {                      
-                            $selection[] = array($app["date"]." ".$app["slot"], $app["date"], $app["slot"], $data, sanitize_email($item->notifyto), $item->data, $app["cancelled"], (isset($app["service"]) ? $app["service"] : '') );
+                            $selection[] = array($app["date"]." ".$app["slot"], $app["date"], $app["slot"], $data, sanitize_email($item->notifyto), $item->data, $app["cancelled"], (isset($app["service"]) ? $app["service"] : ''), intval($item->id) );
                         }    
                 }
             }
         
             // order time-slots
-            function listgroupd_addon_wptimeslotbkfastsortfn($a, $b) { return ($a[0] > $b[0]); }
-            usort($selection, "listgroupd_addon_wptimeslotbkfastsortfn" );        
+            usort( $selection, function( $a, $b ) {
+                return strcmp( (string) $a[0], (string) $b[0] );
+            } );        
             
             // clean fields IDs
             $fields = explode(",",trim($columns));
@@ -125,9 +141,9 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
             $columnlabels = explode(",", $columnlabels);
             $columns = explode(",", $columns);
 
-            if (!count($events))
+            if ( empty( $selection ) )
             {
-                $buffer .= __('No upcoming appointments found','wp-time-slots-booking-form');
+                $buffer .= esc_html__( 'No upcoming appointments found', 'wp-time-slots-booking-form' );
                 echo $cp_tslotsb_plugin->clean_sanitize($buffer);
                 return;
             }
@@ -149,17 +165,17 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
                     $lastdate = $selection[$i][1];
                     $buffer .= '<div style="overflow-x:auto;"><table class="cptslotsbtable"><tr>';                    
                     // list header rows
-                    $buffer .= '<th class="cptslotsbheadermth">'.$datelabel.'</th>';
-                    $buffer .= '<td class="cptslotsbheadermtd" nowrap>'.$lastdate.'</td>';
-                    $buffer .= '<tr>';
+                    $buffer .= '<th class="cptslotsbheadermth">'.esc_html($datelabel).'</th>';
+                    $buffer .= '<td class="cptslotsbheadermtd" nowrap>'.esc_html($lastdate).'</td>';
+                    $buffer .= '</tr><tr>';
                     $colnum = 0;
                     foreach ($columnlabels as $item)
                     {
                         $colnum++;
-                        $buffer .= '<th class="cptslotsbheader'.$colnum.' cptslotsbth">'.esc_html(trim($item)).'</th>';
+                        $buffer .= '<th class="cptslotsbheader'.intval($colnum).' cptslotsbth">'.esc_html(trim($item)).'</th>';
                     }
                     if ($showdelete)
-                        $buffer .= '<th class="cptslotsbheader'.($colnum++).' cptslotsbth"></th>';
+                        $buffer .= '<th class="cptslotsbheader'.intval($colnum++).' cptslotsbth"></th>';
                     $buffer .= '</tr>';                       
                 }
                 $buffer .= '<tr class="'.($selection[$i][6]!=''?' cptslotsb_cancelled':'').'">';            
@@ -173,32 +189,38 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
                             $value = esc_html($selection[$i][2]);
                             break;
                         case 'email':
-                            $value = sanitize_email($selection[$i][4])."&nbsp;";
+                            $value = esc_html(sanitize_email($selection[$i][4]))."&nbsp;";
                             break;  
                         case 'service':
                             $value = esc_html($selection[$i][7])."&nbsp;";
                             break;                         
                         case 'cancelled':
                             if ($selection[$i][6] == '') 
-                                $value = __('Approved','wp-time-slots-booking-form');
+                                $value = esc_html__('Approved','wp-time-slots-booking-form');
                             else
                                 $value = esc_html($selection[$i][6]);
-                            $value = '&nbsp;';
+                            $value .= '&nbsp;';
                             break;                         
                         case 'data':
-                            $value = esc_html(substr($selection[$i][5],strpos($selection[$i][5],"\n\n")+2));
+                            $data_pos = strpos( (string) $selection[$i][5], "\n\n" );
+                            $data_str = ( false !== $data_pos ) ? substr( (string) $selection[$i][5], $data_pos + 2 ) : (string) $selection[$i][5];
+                            $value = esc_html($data_str);
                             break;    
                         case 'paid':
-                            $value = ($selection[$i][3]['paid']?__('Yes','wp-time-slots-booking-form'):'&nbsp;');
+                            $value = (!empty($selection[$i][3]['paid'])?esc_html__('Yes','wp-time-slots-booking-form'):'&nbsp;');
                             break;
                         default:
-                            $value = esc_html(($selection[$i][3][$fields[$j]]==''?'&nbsp;':$selection[$i][3][$fields[$j]]))."&nbsp;";
+                            $field_val = isset($selection[$i][3][$fields[$j]]) ? $selection[$i][3][$fields[$j]] : '';
+                            if ( is_array( $field_val ) ) {
+                                $field_val = implode( ', ', array_map( 'strval', array_filter( $field_val, 'is_scalar' ) ) );
+                            }
+                            $value = ($field_val === '' ? '&nbsp;' : esc_html((string) $field_val) . '&nbsp;');
                     }         
-                    $buffer .= '<td class="cptslotsbcol'.$colnum.'">'.$this->make_links_clickable(trim($value), isset ($selection[$i][3][$fields[$j]]) && is_array(@$selection[$i][3][$fields[$j]]) ).'</td>';                
+                    $buffer .= '<td class="cptslotsbcol'.intval($colnum).'">'.$this->make_links_clickable(trim($value), isset ($selection[$i][3][$fields[$j]]) && is_array(@$selection[$i][3][$fields[$j]]) ).'</td>';                
                 }
                 if ($showdelete)
-                    $buffer .= '<td class="cptslotsbcol'.($colnum++).'">[<a href="javascript:cptslotsb_deleteitem('.$event->id.');">'.__('delete','wp-time-slots-booking-form').'</a>]</td>';
-                    $buffer .= '</tr>';               
+                    $buffer .= '<td class="cptslotsbcol'.intval($colnum++).'">[<a href="javascript:cptslotsb_deleteitem('.intval($selection[$i][8]).');">'.esc_html__('delete','wp-time-slots-booking-form').'</a>]</td>';
+                $buffer .= '</tr>';               
             }   
 
             if ($printed_one) $buffer .= '</table></div>';
@@ -210,33 +232,20 @@ if( !class_exists( 'cptslotsb_DashboardWidget' ) )
 
         private function make_links_clickable($text, $is_upload)
         {
-            $link = preg_replace('!(((f|ht)tp(s)?://)[-a-zA-Zа-яА-Я()0-9@:%_+.~#?&;//=]+)!i', '<a href="$1">*LLLK*</a>', $text);
-			if ($is_upload)
-				$link = str_replace('*LLLK*', basename($text), $link);
-			else
-				$link = str_replace('*LLLK*', $text, $link);
-			return $link;
+            return preg_replace_callback(
+                '!(((f|ht)tp(s)?://)[-a-zA-Zа-яА-Я()0-9@:%_+.~#?&;//=]+)!iu',
+                function ( $matches ) use ( $is_upload ) {
+                    $raw_url = html_entity_decode( $matches[1], ENT_QUOTES, 'UTF-8' );
+                    $url     = esc_url( $raw_url );
+                    if ( $url === '' ) {
+                        return $matches[0];
+                    }
+                    $label = $is_upload ? basename( $raw_url ) : $raw_url;
+                    return '<a href="' . $url . '" rel="noopener noreferrer">' . esc_html( $label ) . '</a>';
+                },
+                (string) $text
+            );
         }
-       
-		/**
-		 * log
-		 */
-		private function _log($adarray = array())
-		{
-			$h = fopen( __DIR__.'/logs.txt', 'a' );
-			$log = "";
-			foreach( $_REQUEST as $KEY => $VAL )
-			{
-				$log .= sanitize_key($KEY).": ".sanitize_text_field($VAL)."\n";
-			}
-			foreach( $adarray as $KEY => $VAL )
-			{
-				$log .= sanitize_key($KEY).": ".sanitize_text_field($VAL)."\n";
-			}
-			$log .= "================================================\n";
-			fwrite( $h, $log );
-			fclose( $h );
-		}
 
 
     } // End Class

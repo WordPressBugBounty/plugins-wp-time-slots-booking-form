@@ -15,10 +15,12 @@ global $wpdb, $cptslotsb_addons_active_list, $cptslotsb_addons_objs_list;
 
 $message = "";
 
+$list_anonce = isset($_GET["anonce"]) ? sanitize_text_field(wp_unslash($_GET["anonce"])) : '';
+
 if (isset($_GET['a']) && $_GET['a'] == '1' && $current_user_access)
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_list');
-    $new_cal_name = isset($_GET["name"]) ? stripcslashes(sanitize_text_field($_GET["name"])) : '';
+    $this->verify_nonce($list_anonce, 'cptslotsb_actions_list');
+    $new_cal_name = isset($_GET["name"]) ? sanitize_text_field(wp_unslash($_GET["name"])) : '';
     $new_cal_id   = $this->create_calendar($new_cal_name);
 
     echo "<script>document.location='?page=cp_timeslotsbooking&cal=".intval($new_cal_id)."';</script>";
@@ -26,19 +28,20 @@ if (isset($_GET['a']) && $_GET['a'] == '1' && $current_user_access)
 } 
 else if (isset($_GET['u']) && $_GET['u'] != '' && $current_user_access)
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_list');
-    $wpdb->query( $wpdb->prepare('UPDATE `'.$wpdb->prefix.$this->table_items.'` SET form_name=%s WHERE id=%d', sanitize_text_field($_GET["name"]), intval($_GET['u'])) );
+    $this->verify_nonce($list_anonce, 'cptslotsb_actions_list');
+    $updated_name = isset($_GET["name"]) ? sanitize_text_field(wp_unslash($_GET["name"])) : '';
+    $wpdb->query( $wpdb->prepare('UPDATE `'.$wpdb->prefix.$this->table_items.'` SET form_name=%s WHERE id=%d', $updated_name, intval($_GET['u'])) );
     $message = __('Item updated','wp-time-slots-booking-form');        
 } 
 else if (isset($_GET['d']) && $_GET['d'] != '' && $current_user_access)
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_list');
+    $this->verify_nonce($list_anonce, 'cptslotsb_actions_list');
     $wpdb->query( $wpdb->prepare('DELETE FROM `'.$wpdb->prefix.$this->table_items.'` WHERE id=%d', intval($_GET['d'])) );
     $message = __('Item deleted','wp-time-slots-booking-form');
 } 
 else if (isset($_GET['c']) && $_GET['c'] != '' && $current_user_access)
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_list');
+    $this->verify_nonce($list_anonce, 'cptslotsb_actions_list');
     $myrows = $wpdb->get_row( $wpdb->prepare("SELECT * FROM ".$wpdb->prefix.$this->table_items." WHERE id=%d", intval($_GET['c'])) , ARRAY_A);    
     if (!empty($myrows)) {
         unset($myrows["id"]);
@@ -50,7 +53,7 @@ else if (isset($_GET['c']) && $_GET['c'] != '' && $current_user_access)
 
 if (isset($_GET['dismiss_qw']) && $_GET['dismiss_qw'] == '1' && $current_user_access)
 {
-    $this->verify_nonce(sanitize_text_field($_GET["anonce"]), 'cptslotsb_actions_list');
+    $this->verify_nonce($list_anonce, 'cptslotsb_actions_list');
     update_option('cptslotsb_quickstart_dismissed', '1');
 }
 
@@ -355,8 +358,8 @@ document.addEventListener('keydown', function(e) {
                 <tbody>
                 <?php  
                 foreach ($myrows as $item) {
-                    $user_access_arr = @unserialize($item->cp_user_access);
-                    if ($current_user_access || (is_array($user_access_arr) && in_array($current_user->ID, $user_access_arr))) {
+                    $user_access_arr = @unserialize($item->cp_user_access, array('allowed_classes' => false));
+                    if ($current_user_access || (is_array($user_access_arr) && in_array(intval($current_user->ID), array_map('intval', $user_access_arr), true))) {
                         $shortcode_str = '['.$this->shorttag.' id="'.intval($item->id).'"]';
                 ?>
                     <tr> 

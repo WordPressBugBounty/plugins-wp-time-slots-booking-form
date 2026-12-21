@@ -23,8 +23,8 @@ class CP_TimeSlotsBookingPlugin_Widget extends WP_Widget
   function update($new_instance, $old_instance)
   {
     $instance = $old_instance;
-    $instance['title'] = $new_instance['title'];
-    $instance['itemid'] = $new_instance['itemid'];
+    $instance['title'] = isset( $new_instance['title'] ) ? sanitize_text_field( $new_instance['title'] ) : '';
+    $instance['itemid'] = isset( $new_instance['itemid'] ) && $new_instance['itemid'] !== '' ? absint( $new_instance['itemid'] ) : '';
     return $instance;
   }
 
@@ -38,7 +38,7 @@ class CP_TimeSlotsBookingPlugin_Widget extends WP_Widget
     $itemid = $instance['itemid'];
 
     if (!empty($title))
-      echo $cp_tslotsb_plugin->clean_sanitize($before_title . $title . $after_title);
+      echo wp_kses_post( $before_title ) . esc_html( $title ) . wp_kses_post( $after_title );
 
     // WIDGET CODE GOES HERE
     //$multiview = new CP_TimeSlotsBookingPlugin;
